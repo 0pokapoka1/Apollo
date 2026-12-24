@@ -61,6 +61,12 @@ if exist "%DATA_ROOT%\" (
     )
 )
 
+rem Replace only the source driver and bundled license directories so files
+rem removed by a newer upstream release do not linger. Keep payload/backup trees.
+for %%D in ("%STAGING_DIR%\driver" "%STAGING_DIR%\licenses\zako-virtual-mouse" "%STAGING_DIR%\licenses\nefcon") do (
+    if exist "%%~D" rmdir /S /Q "%%~D"
+    if exist "%%~D" goto stage_failed
+)
 if not exist "%STAGING_DIR%\driver\" mkdir "%STAGING_DIR%\driver"
 if errorlevel 1 goto stage_failed
 if not exist "%STAGING_DIR%\licenses\zako-virtual-mouse\" mkdir "%STAGING_DIR%\licenses\zako-virtual-mouse"
