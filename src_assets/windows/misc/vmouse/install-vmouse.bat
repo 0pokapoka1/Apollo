@@ -184,7 +184,10 @@ if not errorlevel 1 (
         set "SERVICE_WAS_RUNNING=1"
         sc stop ApolloService >nul 2>&1
     )
-    taskkill /f /im sunshinesvc.exe >nul 2>&1
+    rem Kill only the ApolloService process if it did not exit after sc stop.
+    for /f "tokens=3" %%P in ('sc queryex ApolloService ^| findstr /R /C:"PID *:"') do (
+        if not "%%P"=="0" taskkill /f /pid %%P >nul 2>&1
+    )
     echo Apollo service stopped.
 ) else (
     echo Apollo service not installed, OK.
