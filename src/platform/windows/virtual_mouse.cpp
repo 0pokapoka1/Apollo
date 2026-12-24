@@ -13,6 +13,10 @@
 #endif
 #include <windows.h>
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+  #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
 // HID headers
 // hidsdi.h defines NTSTATUS and includes hidusage.h before hidpi.h.
 // clang-format off
@@ -166,12 +170,37 @@ namespace platf {
       std::chrono::steady_clock::time_point last_reopen_attempt {};
       static constexpr auto REOPEN_RETRY_INTERVAL = std::chrono::seconds(2);
 
-      // Flush thread and timer.
+      // Flush thread and high-resolution waitable timer.
       std::thread flush_thread;
+      HANDLE flush_timer = nullptr;
+
+      impl_t() {
+        flush_timer = CreateWaitableTimerExW(nullptr, nullptr,
+          CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        if (!flush_timer) {
+          flush_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+        }
+      }
 
       ~impl_t() {
         stop_flush_thread();
         close();
+        if (flush_timer) CloseHandle(flush_timer);
+      }
+
+      void sleep_for(const std::chrono::nanoseconds &duration) {
+        if (!flush_timer || duration.count() <= 0) {
+          std::this_thread::sleep_for(duration);
+          return;
+        }
+        LARGE_INTEGER due_time {};
+        due_time.QuadPart = duration.count() / -100;
+        if (due_time.QuadPart == 0) due_time.QuadPart = -1;
+        if (SetWaitableTimer(flush_timer, &due_time, 0, nullptr, nullptr, FALSE)) {
+          WaitForSingleObject(flush_timer, INFINITE);
+        } else {
+          std::this_thread::sleep_for(duration);
+        }
       }
 
       void
@@ -260,7 +289,7 @@ namespace platf {
             const auto now = std::chrono::steady_clock::now();
             if (next_deadline > now) {
               const auto sleep_period = next_deadline - now;
-              std::this_thread::sleep_for(sleep_period);
+              sleep_for(sleep_period);
             }
 
             if (stop_requested.load(std::memory_order_acquire)) {
