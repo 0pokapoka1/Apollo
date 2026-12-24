@@ -17,6 +17,10 @@ const vmouseError = ref('')
 async function refreshVmouseStatus(attempt = 0, maxAttempts = 5, retryDelay = 1000) {
   try {
     const response = await fetch('/api/vmouse/status')
+    if (response.status === 401) {
+      window.location.assign('/login')
+      return
+    }
     const data = await response.json()
     if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
     vmouseAvailable.value = Boolean(data.available)
@@ -30,6 +34,37 @@ async function refreshVmouseStatus(attempt = 0, maxAttempts = 5, retryDelay = 10
   }
 }
 
+async function waitForVmouseAvailability(expectedAvailable) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      const response = await fetch('/api/vmouse/status')
+      if (response.status === 401) {
+        // Driver maintenance restarts ApolloService, which invalidates its
+        // in-memory Web UI session. Return to login once the service is back.
+        window.location.assign('/login')
+        return false
+      }
+      const data = await response.json()
+      if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
+      vmouseAvailable.value = Boolean(data.available)
+      if (vmouseAvailable.value === expectedAvailable) return true
+    } catch (error) {
+      if (!(error instanceof TypeError)) {
+        vmouseError.value = error.message
+        return false
+      }
+      // The service may be stopping or starting while the driver script runs.
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 1500))
+  }
+
+  vmouseError.value = expectedAvailable
+    ? 'Zako installation did not become available. Check the Windows driver installation status.'
+    : 'Zako is still detected after the uninstall operation. Check the Windows driver installation status.'
+  return false
+}
+
 async function runVmouseAction(action) {
   vmouseBusy.value = action
   vmouseError.value = ''
@@ -40,30 +75,12 @@ async function runVmouseAction(action) {
       body: '{}'
     })
     const data = await response.json()
-    if (!response.ok || !data.status) throw new Error(data.error || 'Zako operation failed')
-    // The driver script may restart ApolloService after its HTTP response has
-    // been sent. Wait for the service and HID interface to become observable
-    // before treating a successful install/uninstall as complete.
-    await refreshVmouseStatus(0, 60, 1500)
-    if (!vmouseError.value && vmouseAvailable.value !== (action === 'install')) {
-      vmouseError.value = action === 'install'
-        ? 'The install command completed, but the Zako Virtual Mouse device is not available yet.'
-        : 'The uninstall command completed, but the Zako Virtual Mouse device is still detected.'
-    }
+    if (!response.ok || !data.status) throw new Error(data.error || 'Unable to start Zako operation')
+    // The API acknowledges the request before the driver script runs. Poll
+    // until PnP reports the requested state; the service may restart meanwhile.
+    await waitForVmouseAvailability(action === 'install')
   } catch (error) {
-    const serviceRestarting = error instanceof TypeError
-    vmouseError.value = serviceRestarting ? '' : error.message
-    // A driver operation may stop and restart ApolloService. Allow enough
-    // recovery time for PnP cleanup and service startup before reporting failure.
-    await refreshVmouseStatus(0, serviceRestarting ? 60 : 5, serviceRestarting ? 1500 : 1000)
-    if (serviceRestarting && !vmouseError.value) {
-      const expectedAvailable = action === 'install'
-      if (vmouseAvailable.value !== expectedAvailable) {
-        vmouseError.value = action === 'install'
-          ? 'Apollo restarted, but the Zako Virtual Mouse device is not available. Check the Windows driver installation status.'
-          : 'Apollo restarted, but the Zako Virtual Mouse device is still detected. Driver removal may not have completed.'
-      }
-    }
+    vmouseError.value = error.message
   } finally {
     vmouseBusy.value = ''
   }
@@ -236,11 +253,11 @@ onMounted(() => {
       </div>
       <div class="d-flex gap-2 mt-2">
         <button type="button" class="btn btn-sm btn-outline-primary"
-                :disabled="vmouseBusy !== ''" @click="runVmouseAction('install')">
+                :disabled="vmouseBusy !== '' || vmouseAvailable" @click="runVmouseAction('install')">
           {{ vmouseBusy === 'install' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_install') }}
         </button>
         <button type="button" class="btn btn-sm btn-outline-secondary"
-                :disabled="vmouseBusy !== ''" @click="runVmouseAction('uninstall')">
+                :disabled="vmouseBusy !== '' || !vmouseAvailable" @click="runVmouseAction('uninstall')">
           {{ vmouseBusy === 'uninstall' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_uninstall') }}
         </button>
       </div>
