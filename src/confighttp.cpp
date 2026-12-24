@@ -44,6 +44,7 @@
 
 #ifdef _WIN32
   #include "platform/windows/utils.h"
+  #include <jobapi2.h>
   #include "platform/windows/virtual_mouse.h"
 #endif
 
