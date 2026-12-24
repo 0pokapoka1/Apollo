@@ -580,7 +580,11 @@ namespace platf {
 
   void button_mouse(input_t &input, int button, bool release) {
     auto &raw = *(input_raw_t *) input.get();
-    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
+    // Keep the virtual device's button state synchronized even while the
+    // HID device is temporarily unavailable. The call will update its local
+    // state, attempt a reconnect, and return false so SendInput can handle
+    // this event if the HID write is not possible.
+    if (raw.vmouse_dev) {
       uint8_t mask = 0;
       switch (button) {
         case 1: mask = vmouse::BTN_LEFT; break;
