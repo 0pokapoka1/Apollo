@@ -18,7 +18,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\stage-vmouse-payload.bat\\\"'
         Pop $1
-        StrCmp $1 "0" +3
+        StrCmp $1 \"0\" +3
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not stage the Zako Virtual Mouse files in ProgramData. The installation cannot safely continue.'
         Abort
         nsExec::ExecToLog \
@@ -32,13 +32,12 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 # The signed Zako payload lives under ProgramData, outside CPack's install manifest.
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
-        StrCpy $0 \"0\"
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
             nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
             Pop $1
-            StrCmp $1 \\"0\\" ZakoChoiceDone
+            StrCmp $1 \"0\" ZakoChoiceDone
             MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup was not fully verified. Its persistent payload has been retained in ProgramData so cleanup can be retried after reinstalling Apollo.'
             Goto ZakoChoiceDone
         KeepZako:
