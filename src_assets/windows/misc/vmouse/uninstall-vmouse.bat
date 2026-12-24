@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0"
 set "PATHEXT=.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC"
 chcp 65001 >nul
@@ -25,6 +25,10 @@ rem Support payloads created by older/source-tree builds.
 if not exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
 if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
+
+rem Enable delayed expansion only after resolving paths, so literal ! characters
+rem in the Apollo install directory are preserved during path discovery.
+setlocal EnableDelayedExpansion
 
 rem Stop Apollo service to release HID device handle.
 rem sc stop is non-blocking. Wait for SCM to confirm STOPPED before touching
@@ -52,13 +56,13 @@ if not errorlevel 1 (
     echo Apollo service not installed, OK.
 )
 
-if not exist "%NEFCON%" goto skip_nefcon_uninstall
+if not exist "!NEFCON!" goto skip_nefcon_uninstall
 
 echo Removing all Virtual Mouse devices via nefcon...
 set "NEFCON_REMOVED=0"
 set "NEFCON_ITERS=0"
 set "NEFCON_MAX_ITERS=20"
-set "NEFCON_REMOVE_LOG=%temp%\sunshine-vmouse-uninstall-nefcon-remove.log"
+set "NEFCON_REMOVE_LOG=!temp!\sunshine-vmouse-uninstall-nefcon-remove.log"
 call :count_vmouse_devices REMAINING_BEFORE
 if errorlevel 1 (
     echo ERROR: Could not enumerate existing Zako devices; refusing driver removal.
@@ -73,9 +77,9 @@ if !NEFCON_ITERS! GEQ !NEFCON_MAX_ITERS! (
     goto after_remove_loop
 )
 set /a NEFCON_ITERS+=1
-"%NEFCON%" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da > "%NEFCON_REMOVE_LOG%" 2>&1
+"!NEFCON!" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da > "!NEFCON_REMOVE_LOG!" 2>&1
 set "NEFCON_REMOVE_RC=!ERRORLEVEL!"
-for %%I in ("%NEFCON_REMOVE_LOG%") do if %%~zI GTR 0 type "%NEFCON_REMOVE_LOG%"
+for %%I in ("!NEFCON_REMOVE_LOG!") do if %%~zI GTR 0 type "!NEFCON_REMOVE_LOG!"
 call :count_vmouse_devices REMAINING_AFTER
 if errorlevel 1 (
     echo ERROR: Could not verify Zako device removal; retaining the driver package.
@@ -97,11 +101,11 @@ if !NEFCON_REMOVE_RC! GEQ 1 (
 )
 set "REMAINING_BEFORE=!REMAINING_AFTER!"
 :after_remove_loop
-if exist "%NEFCON_REMOVE_LOG%" del /f /q "%NEFCON_REMOVE_LOG%" >nul 2>&1
+if exist "!NEFCON_REMOVE_LOG!" del /f /q "!NEFCON_REMOVE_LOG!" >nul 2>&1
 echo Removed !NEFCON_REMOVED! device node(s) via nefcon.
 
 echo Uninstalling Virtual Mouse driver...
-"%NEFCON%" --uninstall-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
+"!NEFCON!" --uninstall-driver --inf-path "!DIST_DIR!\ZakoVirtualMouse.inf"
 :skip_nefcon_uninstall
 
 rem Fallback: use pnputil to remove any remaining device instances
@@ -144,7 +148,7 @@ if errorlevel 1 (
 
 rem Remove payload, any interrupted staging directory, and preserved backup
 rem only after device and DriverStore cleanup have been verified.
-for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%" "%PERSISTENT_STAGING_DIR%" "%PERSISTENT_BACKUP_DIR%") do (
+for %%D in ("!DIST_DIR!" "!STAGING_DIR!" "!BACKUP_DIR!" "!PERSISTENT_STAGING_DIR!" "!PERSISTENT_BACKUP_DIR!") do (
     if exist "%%~D" (
         rmdir /S /Q "%%~D"
         if exist "%%~D" (
@@ -154,10 +158,10 @@ for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%" "%PERSISTENT_STAGING_DIR
         )
     )
 )
-if "!UNINSTALL_RESULT!"=="0" if exist "%PAYLOAD_ROOT%" (
-    rmdir /S /Q "%PAYLOAD_ROOT%"
-    if exist "%PAYLOAD_ROOT%" (
-        echo ERROR: Could not remove persistent Zako payload directory: %PAYLOAD_ROOT%
+if "!UNINSTALL_RESULT!"=="0" if exist "!PAYLOAD_ROOT!" (
+    rmdir /S /Q "!PAYLOAD_ROOT!"
+    if exist "!PAYLOAD_ROOT!" (
+        echo ERROR: Could not remove persistent Zako payload directory: !PAYLOAD_ROOT!
         set "UNINSTALL_RESULT=2"
     )
 )
@@ -186,15 +190,15 @@ exit /b !UNINSTALL_RESULT!
 :count_vmouse_devices
 setlocal
 set "COUNT="
-set "COUNT_FILE=%temp%\apollo-vmouse-count-%RANDOM%-%RANDOM%.tmp"
-powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $devices = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data -contains 'Root\ZakoVirtualMouse') }); [Console]::WriteLine($devices.Count); exit 0 } catch { exit 1 }" > "%COUNT_FILE%"
+set "COUNT_FILE=!temp!\apollo-vmouse-count-%RANDOM%-%RANDOM%.tmp"
+powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $devices = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data -contains 'Root\ZakoVirtualMouse') }); [Console]::WriteLine($devices.Count); exit 0 } catch { exit 1 }" > "!COUNT_FILE!"
 if errorlevel 1 (
-    if exist "%COUNT_FILE%" del /f /q "%COUNT_FILE%" >nul 2>&1
+    if exist "!COUNT_FILE!" del /f /q "!COUNT_FILE!" >nul 2>&1
     endlocal
     exit /b 1
 )
-set /p COUNT=<"%COUNT_FILE%"
-del /f /q "%COUNT_FILE%" >nul 2>&1
+set /p COUNT=<"!COUNT_FILE!"
+del /f /q "!COUNT_FILE!" >nul 2>&1
 if not defined COUNT (
     endlocal
     exit /b 1
