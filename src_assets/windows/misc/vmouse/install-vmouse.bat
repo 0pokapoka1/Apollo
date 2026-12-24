@@ -302,6 +302,16 @@ if "!INSTALL_RESULT!"=="0" (
         echo Removing rollback device: %%d
         pnputil /remove-device "%%d" >nul 2>&1
     )
+    call :wait_for_vmouse_removal 20
+    call :count_vmouse_devices ROLLBACK_REMAINING_DEVICES
+    if "!ROLLBACK_REMAINING_DEVICES!"=="0" (
+        rem The old package was already cleared before replacement. Remove the
+        rem failed new package only after confirming no device node still uses it.
+        powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $failed = $false; $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing failed driver package: ' + $package.Name); & pnputil.exe /delete-driver $package.Name /force; $rc = $LASTEXITCODE; if ($rc -ne 0) { Write-Error ('pnputil failed for ' + $package.Name + ' with exit code ' + $rc); $failed = $true; break } }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); $failed = $true }; if ($failed) { exit 1 }"
+        if errorlevel 1 echo WARN: Failed driver package remains in DriverStore; retain payload for a later cleanup attempt.
+    ) else (
+        echo WARN: !ROLLBACK_REMAINING_DEVICES! device node^(s^) remain; leaving DriverStore package untouched to avoid removing an in-use driver.
+    )
 )
 
 :restart_service
