@@ -84,6 +84,21 @@ TEST(VMouseReportTests, ApplyButtonTransitionMaintainsAggregateState) {
   EXPECT_EQ(buttons, platf::vmouse::BTN_RIGHT);
 }
 
+TEST(VMouseReportTests, ButtonReleaseUsesTheBackendThatReceivedThePress) {
+  // SendInput-up is required when the original press fell back to SendInput,
+  // even if Zako also accepted a later retry.
+  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(true, true, true));
+  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(true, false, false));
+
+  // A Zako-only press must not produce an unmatched SendInput-up if its
+  // release report fails after the device disconnects.
+  EXPECT_FALSE(platf::vmouse::detail::should_sendinput_button_release(false, true, false));
+  EXPECT_FALSE(platf::vmouse::detail::should_sendinput_button_release(false, true, true));
+
+  // Preserve the defensive release for an event with no tracked matching press.
+  EXPECT_TRUE(platf::vmouse::detail::should_sendinput_button_release(false, false, false));
+}
+
 TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
   uint8_t fallback_buttons = 0;
 
