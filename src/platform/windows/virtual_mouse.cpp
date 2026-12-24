@@ -36,6 +36,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -472,8 +473,22 @@ namespace platf {
           if (HidD_GetAttributes(h, &attrs)) {
             HIDP_CAPS caps;
             if (query_caps(h, caps) && is_vmouse_device(attrs, caps)) {
+              // Allocate the report buffer before adopting the HID handle.
+              // If allocation fails, close this candidate and keep enumeration
+              // state consistent instead of leaking a handle or propagating
+              // an exception out of the input/reconnect thread.
+              std::vector<uint8_t> report_buffer;
+              try {
+                report_buffer.assign(caps.FeatureReportByteLength, 0);
+              }
+              catch (const std::bad_alloc &) {
+                VMOUSE_LOG(error) << "vmouse: Could not allocate HID feature report buffer"sv;
+                CloseHandle(h);
+                continue;
+              }
+
               hDevice = h;
-              feature_report_buffer.assign(caps.FeatureReportByteLength, 0);
+              feature_report_buffer = std::move(report_buffer);
               found = true;
 
               VMOUSE_LOG(info) << "vmouse: Found virtual mouse device at "sv
@@ -633,6 +648,8 @@ namespace platf {
 
     bool
     device_t::button(uint8_t button_mask, bool release) {
+      if (!impl) return false;
+
       // Keep extraction and transmission serialized with the flush worker so
       // a failed report can discard only its own pending remainder.
       std::lock_guard<std::mutex> send_lk(impl->send_mutex);
@@ -678,6 +695,8 @@ namespace platf {
 
     bool
     device_t::scroll(int8_t distance) {
+      if (!impl) return false;
+
       uint8_t buttons;
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
@@ -688,6 +707,8 @@ namespace platf {
 
     bool
     device_t::hscroll(int8_t distance) {
+      if (!impl) return false;
+
       uint8_t buttons;
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
@@ -699,6 +720,8 @@ namespace platf {
     bool
     device_t::send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
       int8_t scroll_v, int8_t scroll_h) {
+      if (!impl) return false;
+
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
         impl->buttonState = buttons;
