@@ -37,6 +37,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "src/logging.h"
 #include "src/platform/common.h"
@@ -101,12 +102,12 @@ namespace {
 
   bool
   is_vmouse_device(const HIDD_ATTRIBUTES &attrs, const HIDP_CAPS &caps) {
-    // HidD_SetFeature requires the buffer length to match the collection's
-    // FeatureReportByteLength. We send a fixed-size report, so reject larger
-    // reports rather than accepting a device that will fail every write.
+    // The report payload is eight bytes, but HIDP_CAPS reports the largest
+    // feature-report size in the top-level collection. Larger collections are
+    // valid: the send path pads the buffer to FeatureReportByteLength.
     return attrs.VendorID == VMOUSE_VID &&
            attrs.ProductID == VMOUSE_PID &&
-           caps.FeatureReportByteLength == VMOUSE_OUTPUT_REPORT_SIZE;
+           caps.FeatureReportByteLength >= VMOUSE_OUTPUT_REPORT_SIZE;
   }
 }  // namespace
 
@@ -128,6 +129,18 @@ namespace platf {
           static_cast<uint8_t>(scroll_v),
           static_cast<uint8_t>(scroll_h),
         };
+      }
+
+      bool
+      populate_feature_report_buffer(
+        const output_report_t &report,
+        std::vector<uint8_t> &buffer) {
+        if (buffer.size() < report.size()) {
+          return false;
+        }
+        std::fill(buffer.begin(), buffer.end(), 0);
+        std::copy(report.begin(), report.end(), buffer.begin());
+        return true;
       }
 
       uint8_t
@@ -167,6 +180,7 @@ namespace platf {
 
     struct device_t::impl_t {
       HANDLE hDevice = INVALID_HANDLE_VALUE;
+      std::vector<uint8_t> feature_report_buffer;
       std::atomic<bool> device_available { false };
 
       // Shared state for accumulated mouse deltas and current button state.
@@ -394,6 +408,7 @@ namespace platf {
           CloseHandle(hDevice);
           hDevice = INVALID_HANDLE_VALUE;
         }
+        feature_report_buffer.clear();
       }
 
       /**
@@ -458,6 +473,7 @@ namespace platf {
             HIDP_CAPS caps;
             if (query_caps(h, caps) && is_vmouse_device(attrs, caps)) {
               hDevice = h;
+              feature_report_buffer.assign(caps.FeatureReportByteLength, 0);
               found = true;
 
               VMOUSE_LOG(info) << "vmouse: Found virtual mouse device at "sv
@@ -520,9 +536,17 @@ namespace platf {
           if (hDevice == INVALID_HANDLE_VALUE) return false;
         }
 
-        auto report = detail::build_output_report(buttons, dx, dy, sv, sh);
+        const auto report = detail::build_output_report(buttons, dx, dy, sv, sh);
+        if (!detail::populate_feature_report_buffer(report, feature_report_buffer)) {
+          VMOUSE_LOG(error) << "vmouse: Feature report buffer is smaller than the Zako report"sv;
+          close();
+          return false;
+        }
 
-        BOOL result = HidD_SetFeature(hDevice, (PVOID) report.data(), static_cast<ULONG>(report.size()));
+        BOOL result = HidD_SetFeature(
+          hDevice,
+          static_cast<PVOID>(feature_report_buffer.data()),
+          static_cast<ULONG>(feature_report_buffer.size()));
 
         if (!result) {
           const DWORD err = GetLastError();
@@ -537,7 +561,10 @@ namespace platf {
           // other errors, wait for the normal throttled recovery path.
           if (detail::should_attempt_immediate_reopen(err) && open()) {
             VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (immediate)"sv;
-            if (HidD_SetFeature(hDevice, (PVOID) report.data(), static_cast<ULONG>(report.size()))) {
+            if (HidD_SetFeature(
+                  hDevice,
+                  static_cast<PVOID>(feature_report_buffer.data()),
+                  static_cast<ULONG>(feature_report_buffer.size()))) {
               return true;
             }
             // The reopened handle also failed. Close it so callers reliably
