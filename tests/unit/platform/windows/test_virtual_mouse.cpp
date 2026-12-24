@@ -45,6 +45,14 @@ TEST(VMouseReportTests, FeatureReportBufferMatchesCollectionLength) {
     std::vector<uint8_t>(report.begin(), report.end()));
   EXPECT_EQ(std::vector<uint8_t>(buffer.begin() + 8, buffer.end()),
     (std::vector<uint8_t>{0, 0, 0, 0}));
+
+  // A reconnect allocates a fresh zeroed buffer; the same report must be
+  // repopulated before the immediate retry.
+  buffer.assign(12, 0);
+  ASSERT_TRUE(platf::vmouse::detail::populate_feature_report_buffer(report, buffer));
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8),
+    std::vector<uint8_t>(report.begin(), report.end()));
+
   std::vector<uint8_t> short_buffer(7, 0);
   EXPECT_FALSE(platf::vmouse::detail::populate_feature_report_buffer(report, short_buffer));
 }
