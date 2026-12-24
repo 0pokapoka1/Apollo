@@ -61,13 +61,13 @@ if errorlevel 1 goto stage_failed
 mkdir "%STAGING_DIR%\licenses\nefcon"
 if errorlevel 1 goto stage_failed
 
-copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.inf" "%STAGING_DIR%\driver\" >nul
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.inf" "%STAGING_DIR%\driver\ZakoVirtualMouse.inf" >nul
 if errorlevel 1 goto stage_failed
-copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cat" "%STAGING_DIR%\driver\" >nul
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cat" "%STAGING_DIR%\driver\ZakoVirtualMouse.cat" >nul
 if errorlevel 1 goto stage_failed
-copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cer" "%STAGING_DIR%\driver\" >nul
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cer" "%STAGING_DIR%\driver\ZakoVirtualMouse.cer" >nul
 if errorlevel 1 goto stage_failed
-copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.dll" "%STAGING_DIR%\driver\" >nul
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.dll" "%STAGING_DIR%\driver\ZakoVirtualMouse.dll" >nul
 if errorlevel 1 goto stage_failed
 copy /Y "%SOURCE_NEFCON%" "%STAGING_DIR%\nefconw.exe" >nul
 if errorlevel 1 goto stage_failed
