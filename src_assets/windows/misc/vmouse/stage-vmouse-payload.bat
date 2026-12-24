@@ -92,7 +92,20 @@ if exist "%DATA_ROOT%" (
 )
 move "%STAGING_DIR%" "%DATA_ROOT%" >nul
 if errorlevel 1 (
-    if exist "%BACKUP_DIR%" move "%BACKUP_DIR%" "%DATA_ROOT%" >nul
+    rem Remove any partial destination before restoring the previous payload.
+    if exist "%DATA_ROOT%" rmdir /S /Q "%DATA_ROOT%"
+    if exist "%DATA_ROOT%" (
+        echo ERROR: New payload activation failed and the partial destination could not be removed.
+        echo        Previous payload backup remains at: %BACKUP_DIR%
+        goto stage_failed
+    )
+    if exist "%BACKUP_DIR%" (
+        move "%BACKUP_DIR%" "%DATA_ROOT%" >nul
+        if errorlevel 1 (
+            echo ERROR: Could not restore the previous persistent Zako payload.
+            echo        Recover it manually from: %BACKUP_DIR%
+        )
+    )
     goto stage_failed
 )
 
