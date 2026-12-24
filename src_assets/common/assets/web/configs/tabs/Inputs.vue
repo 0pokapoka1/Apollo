@@ -49,7 +49,9 @@ async function runVmouseAction(action) {
   }
 }
 
-onMounted(refreshVmouseStatus)
+onMounted(() => {
+  if (props.platform === 'windows') refreshVmouseStatus()
+})
 </script>
 
 <template>
