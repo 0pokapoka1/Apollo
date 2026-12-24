@@ -9,7 +9,7 @@ set(CPACK_NSIS_INSTALLED_ICON_NAME "${PROJECT__DIR}\\\\${PROJECT_EXE}")
 # Install service
 SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_INSTALL_COMMANDS}
-        IfSilent +2 0
+        IfSilent PathSetupDone 0
         # ExecShell 'open' 'https://docs.lizardbyte.dev/projects/sunshine'
         nsExec::ExecToLog 'icacls \\\"$INSTDIR\\\" /reset'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" add'
@@ -17,6 +17,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         StrCmp $1 \"0\" PathAddDone
         MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not add its directories to the system PATH. The application can still run, but some integrations may need manual PATH setup.' /SD IDOK
         PathAddDone:
+        PathSetupDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\install.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\migrate-config.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\"'
