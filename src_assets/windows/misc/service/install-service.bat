@@ -63,14 +63,12 @@ if /i "%SERVICE_START_TYPE%"=="disabled" (
     )
     set "SERVICE_RUNNING=0"
     for /L %%I in (1,1,30) do (
-        sc query "%SERVICE_NAME%" | find /I "RUNNING" >nul 2>&1
-        if not errorlevel 1 (
-            set "SERVICE_RUNNING=1"
-            goto service_start_verified
+        if "!SERVICE_RUNNING!"=="0" (
+            sc query "%SERVICE_NAME%" | find /I "RUNNING" >nul 2>&1
+            if not errorlevel 1 set "SERVICE_RUNNING=1"
+            if "!SERVICE_RUNNING!"=="0" timeout /t 1 /nobreak >nul 2>&1
         )
-        timeout /t 1 /nobreak >nul 2>&1
     )
-    :service_start_verified
     if not "!SERVICE_RUNNING!"=="1" (
         echo ERROR: Apollo service did not reach RUNNING state.
         exit /b 1
