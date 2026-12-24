@@ -41,7 +41,15 @@ async function runVmouseAction(action) {
     })
     const data = await response.json()
     if (!response.ok || !data.status) throw new Error(data.error || 'Zako operation failed')
-    await refreshVmouseStatus()
+    // The driver script may restart ApolloService after its HTTP response has
+    // been sent. Wait for the service and HID interface to become observable
+    // before treating a successful install/uninstall as complete.
+    await refreshVmouseStatus(0, 60, 1500)
+    if (!vmouseError.value && vmouseAvailable.value !== (action === 'install')) {
+      vmouseError.value = action === 'install'
+        ? 'The install command completed, but the Zako Virtual Mouse device is not available yet.'
+        : 'The uninstall command completed, but the Zako Virtual Mouse device is still detected.'
+    }
   } catch (error) {
     const serviceRestarting = error instanceof TypeError
     vmouseError.value = serviceRestarting ? '' : error.message
