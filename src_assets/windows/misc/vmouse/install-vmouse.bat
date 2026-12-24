@@ -372,24 +372,34 @@ if "!SERVICE_WAS_RUNNING!"=="1" (
 exit /b !INSTALL_RESULT!
 
 :restore_previous_payload
+set "RESTORE_RESULT=0"
 if "!HAD_OLD_PAYLOAD!"=="1" (
     echo Restoring the previous Virtual Mouse payload...
     if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
     if exist "%DIST_DIR%" (
         echo ERROR: Could not remove the failed replacement payload.
         echo        The previous payload backup remains at: %BACKUP_DIR%
-        exit /b 1
-    )
-    move "%BACKUP_DIR%" "%DIST_DIR%" >nul
-    if errorlevel 1 (
-        echo ERROR: Could not restore the previous payload.
-        echo        The backup remains at: %BACKUP_DIR%
+        set "RESTORE_RESULT=1"
     ) else (
-        echo Previous Virtual Mouse payload restored.
-        if "!OLD_DEVICE_REMOVED!"=="1" call :restore_previous_driver
+        move "%BACKUP_DIR%" "%DIST_DIR%" >nul
+        if errorlevel 1 (
+            echo ERROR: Could not restore the previous payload.
+            echo        The backup remains at: %BACKUP_DIR%
+            set "RESTORE_RESULT=1"
+        ) else (
+            echo Previous Virtual Mouse payload restored.
+            if "!OLD_DEVICE_REMOVED!"=="1" (
+                call :restore_previous_driver
+                if errorlevel 1 set "RESTORE_RESULT=1"
+            )
+        )
     )
 )
-exit /b 0
+if not "!RESTORE_RESULT!"=="0" (
+    echo ERROR: Zako rollback was incomplete; returning a dedicated rollback error.
+    set "INSTALL_RESULT=59"
+)
+exit /b !RESTORE_RESULT!
 
 :restore_previous_driver
 rem Only reinstall the old package after the failed package has been removed
