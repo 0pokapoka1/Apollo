@@ -22,6 +22,12 @@ set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
 set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
 set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
 set "HAD_OLD_PAYLOAD=0"
+if exist "%BACKUP_DIR%" (
+    echo ERROR: A previous Virtual Mouse payload backup already exists:
+    echo        %BACKUP_DIR%
+    echo        Inspect or recover it before retrying; refusing to overwrite it.
+    exit /b 57
+)
 set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 
 rem Check if nefconw.exe exists
@@ -99,12 +105,6 @@ if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 
 rem Stage and verify the complete new payload before replacing the active copy.
 rem Keep a backup until driver installation and device verification succeed.
-if exist "%BACKUP_DIR%" (
-    echo ERROR: A previous Virtual Mouse payload backup already exists:
-    echo        %BACKUP_DIR%
-    echo        Inspect or recover it before retrying; refusing to overwrite it.
-    exit /b 57
-)
 if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
 mkdir "%STAGING_DIR%"
 if errorlevel 1 (
