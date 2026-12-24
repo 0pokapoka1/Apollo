@@ -1323,8 +1323,11 @@ namespace confighttp {
 
 #ifdef _WIN32
   bool run_vmouse_script(const wchar_t *script_name, DWORD &exit_code, std::string &error) {
-    static std::mutex vmouse_script_mutex;
-    std::lock_guard<std::mutex> vmouse_lock(vmouse_script_mutex);
+    // The worker may outlive ApolloService while its child script stops the
+    // service. Keep this mutex alive until process termination rather than
+    // racing its static destructor during shutdown.
+    static auto *vmouse_script_mutex = new std::mutex();
+    std::lock_guard<std::mutex> vmouse_lock(*vmouse_script_mutex);
     std::vector<wchar_t> module_path(32768);
     const DWORD module_len = GetModuleFileNameW(nullptr, module_path.data(), static_cast<DWORD>(module_path.size()));
     if (module_len == 0 || module_len >= module_path.size()) {
@@ -1478,13 +1481,10 @@ namespace confighttp {
           DWORD exit_code = 0;
           std::string error;
           if (!run_vmouse_script(script_name_copy.c_str(), exit_code, error)) {
-            BOOST_LOG(warning) << "Zako driver operation ["sv
-                               << operation_name_copy << "] failed: "sv << error;
-            return;
+            const std::string message =
+              "Apollo Zako driver operation [" + operation_name_copy + "] failed: " + error + "\n";
+            OutputDebugStringA(message.c_str());
           }
-
-          BOOST_LOG(info) << "Zako driver operation ["sv
-                          << operation_name_copy << "] completed successfully"sv;
         }).detach();
       }
       catch (const std::exception &e) {
