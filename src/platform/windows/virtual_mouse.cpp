@@ -145,6 +145,11 @@ namespace platf {
         remaining -= chunk;
         return static_cast<int16_t>(chunk);
       }
+
+      void
+      discard_captured_delta(int64_t &accumulated, int64_t captured) {
+        accumulated -= captured;
+      }
     }  // namespace detail
 
     // ========================================================================
@@ -373,8 +378,8 @@ namespace platf {
         // Drop only the remainder captured with this failed report. Preserve
         // movement appended concurrently while HidD_SetFeature was in flight.
         std::lock_guard<std::mutex> lk(state_mutex);
-        accum_dx -= pending_dx;
-        accum_dy -= pending_dy;
+        detail::discard_captured_delta(accum_dx, pending_dx);
+        detail::discard_captured_delta(accum_dy, pending_dy);
         accum_dirty = accum_dx != 0 || accum_dy != 0;
         return false;
       }
@@ -629,8 +634,8 @@ namespace platf {
       const bool sent = impl->sendReportDirectLocked(buttons, dx, dy, 0, 0);
       if (!sent && (pending_dx != 0 || pending_dy != 0)) {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
-        impl->accum_dx -= pending_dx;
-        impl->accum_dy -= pending_dy;
+        detail::discard_captured_delta(impl->accum_dx, pending_dx);
+        detail::discard_captured_delta(impl->accum_dy, pending_dy);
         impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
         should_notify = impl->accum_dirty;
       }
