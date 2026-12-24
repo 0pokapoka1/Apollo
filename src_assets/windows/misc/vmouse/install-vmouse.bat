@@ -236,6 +236,12 @@ if errorlevel 1 (
     goto :restart_service
 )
 echo Found !REMAINING_BEFORE! existing Virtual Mouse device node^(s^).
+if !REMAINING_BEFORE! GTR 0 (
+    rem From this point, device-node removal may be partial. Until the old
+    rem DriverStore package is touched, it remains safe to recreate the old node.
+    set "OLD_DEVICE_REMOVED=1"
+    set "ROLLBACK_PACKAGE_CLEAN=1"
+)
 :remove_loop
 if !REMAINING_BEFORE! LEQ 0 goto after_remove_loop
 if !CLEANUP_ITERS! GEQ !CLEANUP_MAX! (
@@ -291,7 +297,9 @@ if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "OLD_DEVICE_REMOVED=1"
 )
 
-rem Uninstall previous driver
+rem Uninstall previous driver. From here onward the old DriverStore
+rem package may be partially removed, so rollback must wait for verified cleanup.
+set "ROLLBACK_PACKAGE_CLEAN=0"
 "%NEFCON%" --uninstall-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
 if not errorlevel 1 (
     echo Successfully uninstalled previous driver
