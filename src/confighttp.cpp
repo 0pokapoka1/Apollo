@@ -1454,7 +1454,7 @@ namespace confighttp {
   // Driver install/uninstall may stop ApolloService to release its HID handle.
   // Send the HTTP response first, then run the script on a detached worker so
   // the request handler is no longer holding up the service shutdown path.
-  void queue_vmouse_script(resp_https_t response, const wchar_t *script_name) {
+  void queue_vmouse_script(resp_https_t response, const wchar_t *script_name, const char *operation_name) {
     nlohmann::json output;
     output["status"] = true;
     output["pending"] = true;
@@ -1465,26 +1465,26 @@ namespace confighttp {
     headers.emplace("Content-Security-Policy", "frame-ancestors 'none';");
 
     const std::wstring script_name_copy(script_name);
+    const std::string operation_name_copy(operation_name);
     response->write(output.dump(), headers);
-    response->send([script_name_copy](const auto &send_error) {
+    response->send([script_name_copy, operation_name_copy](const auto &send_error) {
       if (send_error) {
         BOOST_LOG(warning) << "Could not send the Zako operation response; operation was not started"sv;
         return;
       }
 
       try {
-        std::thread([script_name_copy]() {
+        std::thread([script_name_copy, operation_name_copy]() {
           DWORD exit_code = 0;
           std::string error;
           if (!run_vmouse_script(script_name_copy.c_str(), exit_code, error)) {
             BOOST_LOG(warning) << "Zako driver operation ["sv
-                               << wide_to_utf8(script_name_copy.c_str()) << "] failed: "sv
-                               << error;
+                               << operation_name_copy << "] failed: "sv << error;
             return;
           }
 
           BOOST_LOG(info) << "Zako driver operation ["sv
-                          << wide_to_utf8(script_name_copy.c_str()) << "] completed successfully"sv;
+                          << operation_name_copy << "] completed successfully"sv;
         }).detach();
       }
       catch (const std::exception &e) {
@@ -1506,13 +1506,13 @@ namespace confighttp {
   void installVmouseDriver(resp_https_t response, req_https_t request) {
     if (!validateContentType(response, request, "application/json") || !authenticate(response, request)) return;
     print_req(request);
-    queue_vmouse_script(response, L"install-vmouse.bat");
+    queue_vmouse_script(response, L"install-vmouse.bat", "install");
   }
 
   void uninstallVmouseDriver(resp_https_t response, req_https_t request) {
     if (!validateContentType(response, request, "application/json") || !authenticate(response, request)) return;
     print_req(request);
-    queue_vmouse_script(response, L"uninstall-vmouse.bat");
+    queue_vmouse_script(response, L"uninstall-vmouse.bat", "uninstall");
   }
 #endif
 
