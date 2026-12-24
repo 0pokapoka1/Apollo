@@ -36,7 +36,7 @@ namespace platf {
                               bool release);
 
       bool
-      should_close_on_write_error(unsigned long err);
+      should_attempt_immediate_reopen(unsigned long err);
 
       int16_t
       take_relative_delta(int64_t &remaining);
