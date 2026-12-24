@@ -1348,28 +1348,76 @@ namespace confighttp {
     }
     const std::wstring cmd_exe = std::wstring(system_dir.data(), system_len) + L"\\cmd.exe";
     std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + script.native() + L"\"\"";
+    // Keep the batch file and every child process (PowerShell, pnputil, nefcon)
+    // in one job. If the operation times out, terminate the whole process tree
+    // so a detached child cannot continue changing driver state after the API
+    // has already reported failure.
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (!job) {
+      error = "Unable to create Zako process job (Win32 error " + std::to_string(GetLastError()) + ")";
+      return false;
+    }
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_info {};
+    job_info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &job_info, sizeof(job_info))) {
+      const DWORD win_error = GetLastError();
+      CloseHandle(job);
+      error = "Unable to configure Zako process job (Win32 error " + std::to_string(win_error) + ")";
+      return false;
+    }
+
     STARTUPINFOW startup {};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process {};
     if (!CreateProcessW(cmd_exe.c_str(), command.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, script.parent_path().c_str(),
+                        CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, script.parent_path().c_str(),
                         &startup, &process)) {
-      error = "Unable to start Zako management script (Win32 error " + std::to_string(GetLastError()) + ")";
+      const DWORD win_error = GetLastError();
+      CloseHandle(job);
+      error = "Unable to start Zako management script (Win32 error " + std::to_string(win_error) + ")";
       return false;
     }
-    const DWORD wait_result = WaitForSingleObject(process.hProcess, 5 * 60 * 1000);
-    if (wait_result != WAIT_OBJECT_0) {
-      TerminateProcess(process.hProcess, ERROR_TIMEOUT);
+
+    if (!AssignProcessToJobObject(job, process.hProcess)) {
+      const DWORD win_error = GetLastError();
+      TerminateProcess(process.hProcess, win_error);
       WaitForSingleObject(process.hProcess, 5000);
-      error = wait_result == WAIT_TIMEOUT ? "Zako management script timed out" :
-                                           "Unable to wait for Zako management script";
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
+      CloseHandle(job);
+      error = "Unable to isolate Zako management script process (Win32 error " + std::to_string(win_error) + ")";
       return false;
     }
+
+    if (ResumeThread(process.hThread) == static_cast<DWORD>(-1)) {
+      const DWORD win_error = GetLastError();
+      TerminateJobObject(job, win_error);
+      WaitForSingleObject(process.hProcess, 5000);
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
+      CloseHandle(job);
+      error = "Unable to start Zako management script thread (Win32 error " + std::to_string(win_error) + ")";
+      return false;
+    }
+
+    const DWORD wait_result = WaitForSingleObject(process.hProcess, 5 * 60 * 1000);
+    if (wait_result != WAIT_OBJECT_0) {
+      const DWORD win_error = wait_result == WAIT_FAILED ? GetLastError() : ERROR_TIMEOUT;
+      TerminateJobObject(job, win_error);
+      WaitForSingleObject(process.hProcess, 5000);
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
+      CloseHandle(job);
+      error = wait_result == WAIT_TIMEOUT ? "Zako management script timed out; its child processes were terminated" :
+                                           "Unable to wait for Zako management script (Win32 error " + std::to_string(win_error) + ")";
+      return false;
+    }
+
     const BOOL got_exit_code = GetExitCodeProcess(process.hProcess, &exit_code);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+    // Closing the job also terminates any unexpected child that outlived cmd.exe.
+    CloseHandle(job);
     if (!got_exit_code) {
       error = "Unable to read Zako management script result";
       return false;
