@@ -12,6 +12,9 @@ if not defined ProgramData (
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 set "SOURCE_DIR=%ROOT_DIR%\scripts\vmouse\driver"
 set "SOURCE_NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+set "SOURCE_ZAKO_LICENSE=%ROOT_DIR%\licenses\zako-virtual-mouse\LICENSE"
+set "SOURCE_NEFCON_LICENSE=%ROOT_DIR%\licenses\nefcon\LICENSE"
+set "SOURCE_NOTICE=%ROOT_DIR%\licenses\ZakoVirtualMouse.md"
 set "DATA_ROOT=%ProgramData%\Apollo\ZakoVirtualMouse"
 set "STAGING_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.staging"
 set "BACKUP_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.backup"
@@ -25,6 +28,12 @@ for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoV
 if not exist "%SOURCE_NEFCON%" (
     echo ERROR: Packaged nefconw.exe is missing: %SOURCE_NEFCON%
     exit /b 1
+)
+for %%F in ("%SOURCE_ZAKO_LICENSE%" "%SOURCE_NEFCON_LICENSE%" "%SOURCE_NOTICE%") do (
+    if not exist "%%~F" (
+        echo ERROR: Required third-party license or notice is missing: %%~F
+        exit /b 1
+    )
 )
 
 rem A previous interrupted update may leave a backup. Remove it only when
@@ -47,6 +56,10 @@ if exist "%STAGING_DIR%" (
 )
 mkdir "%STAGING_DIR%\driver"
 if errorlevel 1 exit /b 1
+mkdir "%STAGING_DIR%\licenses\zako-virtual-mouse"
+if errorlevel 1 goto stage_failed
+mkdir "%STAGING_DIR%\licenses\nefcon"
+if errorlevel 1 goto stage_failed
 
 copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.inf" "%STAGING_DIR%\driver\" >nul
 if errorlevel 1 goto stage_failed
@@ -58,11 +71,20 @@ copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.dll" "%STAGING_DIR%\driver\" >nul
 if errorlevel 1 goto stage_failed
 copy /Y "%SOURCE_NEFCON%" "%STAGING_DIR%\nefconw.exe" >nul
 if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_ZAKO_LICENSE%" "%STAGING_DIR%\licenses\zako-virtual-mouse\LICENSE" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_NEFCON_LICENSE%" "%STAGING_DIR%\licenses\nefcon\LICENSE" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_NOTICE%" "%STAGING_DIR%\licenses\ZakoVirtualMouse.md" >nul
+if errorlevel 1 goto stage_failed
 
 for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
     if not exist "%STAGING_DIR%\driver\%%F" goto stage_failed
 )
 if not exist "%STAGING_DIR%\nefconw.exe" goto stage_failed
+if not exist "%STAGING_DIR%\licenses\zako-virtual-mouse\LICENSE" goto stage_failed
+if not exist "%STAGING_DIR%\licenses\nefcon\LICENSE" goto stage_failed
+if not exist "%STAGING_DIR%\licenses\ZakoVirtualMouse.md" goto stage_failed
 
 if exist "%DATA_ROOT%" (
     move "%DATA_ROOT%" "%BACKUP_DIR%" >nul
