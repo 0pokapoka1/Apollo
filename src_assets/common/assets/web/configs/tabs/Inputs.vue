@@ -9,6 +9,7 @@ const props = defineProps([
 ])
 
 const config = ref(props.config)
+config.value.mouse_mode ||= 'sendinput'
 const vmouseAvailable = ref(false)
 const vmouseBusy = ref('')
 const vmouseError = ref('')
