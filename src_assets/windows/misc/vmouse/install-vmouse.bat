@@ -106,6 +106,12 @@ if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 rem Stage and verify the complete new payload before replacing the active copy.
 rem Keep a backup until driver installation and device verification succeed.
 if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
+if exist "%STAGING_DIR%" (
+    echo ERROR: Could not clear an incomplete staging directory:
+    echo        %STAGING_DIR%
+    echo        Refusing to reuse an uncertain staging folder.
+    exit /b 54
+)
 mkdir "%STAGING_DIR%"
 if errorlevel 1 (
     echo ERROR: Could not create driver staging directory: %STAGING_DIR%
