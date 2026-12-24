@@ -9,7 +9,7 @@ set "SERVICE_CONFIG_FILE=%SERVICE_CONFIG_DIR%\service_start_type.txt"
 set "SERVICE_START_TYPE=demand"
 setlocal EnableDelayedExpansion
 
-if not exist "%SERVICE_BIN%" (
+if not exist "!SERVICE_BIN!" (
     echo ERROR: Apollo service executable is missing: %SERVICE_BIN%
     exit /b 1
 )
@@ -19,9 +19,9 @@ call :stop_and_delete_service sunshinesvc
 if errorlevel 1 exit /b 1
 
 rem Restore the previous startup mode saved by the uninstaller.
-if exist "%SERVICE_CONFIG_FILE%" (
+if exist "!SERVICE_CONFIG_FILE!" (
     set "SAVED_START_TYPE="
-    for /f "usebackq delims=" %%a in ("%SERVICE_CONFIG_FILE%") do set "SAVED_START_TYPE=%%a"
+    for /f "usebackq delims=" %%a in ("!SERVICE_CONFIG_FILE!") do set "SAVED_START_TYPE=%%a"
     if "!SAVED_START_TYPE!"=="2-delayed" (
         set "SERVICE_START_TYPE=delayed-auto"
     ) else if "!SAVED_START_TYPE!"=="2" (
@@ -76,7 +76,7 @@ if /i "%SERVICE_START_TYPE%"=="disabled" (
     )
 )
 
-if exist "%SERVICE_CONFIG_FILE%" del /f /q "%SERVICE_CONFIG_FILE%"
+if exist "!SERVICE_CONFIG_FILE!" del /f /q "!SERVICE_CONFIG_FILE!"
 echo Apollo service configuration completed successfully.
 exit /b 0
 
