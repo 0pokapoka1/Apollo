@@ -87,6 +87,17 @@ jobs:
       - name: Build NSIS installer
         run: cpack -G NSIS --config ./build/CPackConfig.cmake
 
+      - name: Print NSIS diagnostics on failure
+        if: failure()
+        run: |
+          log='build/cpack_artifacts/_CPack_Packages/win64/NSIS/NSISOutput.log'
+          if [ -f "$log" ]; then
+            cat "$log"
+          else
+            echo "NSISOutput.log was not found; listing generated NSIS files:"
+            find build -iname '*NSIS*' -o -iname 'project.nsi'
+          fi
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
