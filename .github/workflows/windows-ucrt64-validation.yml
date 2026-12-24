@@ -25,7 +25,12 @@ jobs:
       - name: Checkout Apollo and submodules
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
+
+      - name: Initialize Windows build submodules
+        shell: pwsh
+        run: |
+          git submodule update --init --depth=1 --recursive -- third-party/build-deps third-party/googletest third-party/libdisplaydevice third-party/moonlight-common-c third-party/nanors third-party/nv-codec-headers third-party/nvapi-open-source-sdk third-party/Simple-Web-Server third-party/tray third-party/ViGEmClient
 
       - name: Set up official Node.js
         uses: actions/setup-node@v4
