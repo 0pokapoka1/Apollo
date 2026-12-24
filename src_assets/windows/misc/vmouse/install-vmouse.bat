@@ -23,6 +23,7 @@ set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
 set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
 set "HAD_OLD_PAYLOAD=0"
 set "OLD_DEVICE_REMOVED=0"
+set "ROLLBACK_PACKAGE_CLEAN=0"
 if exist "%BACKUP_DIR%" (
     echo ERROR: A previous Virtual Mouse payload backup already exists:
     echo        %BACKUP_DIR%
@@ -265,6 +266,8 @@ if errorlevel 1 (
     echo        The new driver will not be installed over an uncertain DriverStore state.
     set "INSTALL_RESULT=56"
     goto :restart_service
+) else (
+    set "ROLLBACK_PACKAGE_CLEAN=1"
 )
 
 rem ============================================================================
@@ -334,11 +337,16 @@ if "!INSTALL_RESULT!"=="0" (
     )
     call :wait_for_vmouse_removal 20
     call :count_vmouse_devices ROLLBACK_REMAINING_DEVICES
+    set "ROLLBACK_PACKAGE_CLEAN=0"
     if "!ROLLBACK_REMAINING_DEVICES!"=="0" (
         rem The old package was already cleared before replacement. Remove the
         rem failed new package only after confirming no device node still uses it.
         powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $failed = $false; $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing failed driver package: ' + $package.Name); & pnputil.exe /delete-driver $package.Name /force; $rc = $LASTEXITCODE; if ($rc -ne 0) { Write-Error ('pnputil failed for ' + $package.Name + ' with exit code ' + $rc); $failed = $true; break } }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); $failed = $true }; if ($failed) { exit 1 }"
-        if errorlevel 1 echo WARN: Failed driver package remains in DriverStore; retain payload for a later cleanup attempt.
+        if errorlevel 1 (
+            echo WARN: Failed driver package remains in DriverStore; retain payload for a later cleanup attempt.
+        ) else (
+            set "ROLLBACK_PACKAGE_CLEAN=1"
+        )
     ) else (
         echo WARN: !ROLLBACK_REMAINING_DEVICES! device node^(s^) remain; leaving DriverStore package untouched to avoid removing an in-use driver.
     )
@@ -384,6 +392,13 @@ if "!HAD_OLD_PAYLOAD!"=="1" (
 exit /b 0
 
 :restore_previous_driver
+rem Only reinstall the old package after the failed package has been removed
+rem and DriverStore state is verified. Never let an uncertain newer package
+rem win driver ranking during rollback.
+if not "!ROLLBACK_PACKAGE_CLEAN!"=="1" (
+    echo ERROR: DriverStore state is uncertain; old payload restored, but driver reinstall was skipped.
+    exit /b 1
+)
 rem The previous device node and DriverStore package may have been removed
 rem before the replacement failed. Recreate the old device node from the
 rem restored payload, then verify its original DriverVer and healthy PnP state.
