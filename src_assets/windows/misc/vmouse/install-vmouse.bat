@@ -174,8 +174,8 @@ rem  Stop Apollo service to release HID device handle
 rem ============================================================================
 
 :cleanup_existing_vmouse
-rem Use sc + taskkill (non-blocking) instead of `net stop`, which can block
-rem for up to 30 seconds on a stuck stop handler.
+rem sc stop is non-blocking. Wait for SCM to confirm STOPPED before touching
+rem the driver; abort safely if the service does not stop within the timeout.
 echo Stopping Apollo service...
 sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
