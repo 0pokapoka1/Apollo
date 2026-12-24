@@ -51,4 +51,4 @@ install(FILES "${CMAKE_SOURCE_DIR}/third_party/notices/ZakoVirtualMouse.md" DEST
 set(CPACK_COMPONENT_VMOUSE_DISPLAY_NAME "Zako Virtual Mouse")
 set(CPACK_COMPONENT_VMOUSE_DESCRIPTION "Optional Zako virtual mouse driver and management tools.")
 set(CPACK_COMPONENT_VMOUSE_GROUP "Drivers")
-set(CPACK_COMPONENT_VMOUSE_REQUIRED TRUE)
+set(CPACK_COMPONENT_VMOUSE_REQUIRED FALSE)
