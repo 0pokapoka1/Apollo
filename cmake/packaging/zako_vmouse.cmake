@@ -46,6 +46,7 @@ install(FILES "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/Zako
 install(FILES "${NEFCON_EXE}" DESTINATION "tools" COMPONENT vmouse)
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/licenses/zako-virtual-mouse/LICENSE" DESTINATION "licenses/zako-virtual-mouse" COMPONENT vmouse)
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/licenses/nefcon/LICENSE" DESTINATION "licenses/nefcon" COMPONENT vmouse)
+install(FILES "${CMAKE_SOURCE_DIR}/third_party/notices/ZakoVirtualMouse.md" DESTINATION "licenses" COMPONENT vmouse)
 set(CPACK_COMPONENT_VMOUSE_DISPLAY_NAME "Zako Virtual Mouse")
 set(CPACK_COMPONENT_VMOUSE_DESCRIPTION "Optional Zako virtual mouse driver and management tools.")
 set(CPACK_COMPONENT_VMOUSE_GROUP "Drivers")
