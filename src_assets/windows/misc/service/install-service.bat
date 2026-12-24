@@ -83,6 +83,8 @@ exit /b 0
 
 :stop_and_delete_service
 set "SERVICE_TO_REMOVE=%~1"
+sc query "%SERVICE_TO_REMOVE%" >nul 2>&1
+if errorlevel 1 exit /b 0
 call :stop_service "%SERVICE_TO_REMOVE%"
 if errorlevel 1 exit /b 1
 sc delete "%SERVICE_TO_REMOVE%" >nul 2>&1
