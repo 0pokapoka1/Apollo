@@ -36,17 +36,13 @@ for %%F in ("%SOURCE_ZAKO_LICENSE%" "%SOURCE_NEFCON_LICENSE%" "%SOURCE_NOTICE%")
     )
 )
 
-rem A previous interrupted update may leave a backup. Remove it only when
-rem the active persistent payload is complete and can be used safely.
+rem A sibling backup can be the only recoverable copy after an interrupted
+rem directory swap. Never delete it automatically; require inspection first.
 if exist "%BACKUP_DIR%" (
-    if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.inf" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.cat" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.cer" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.dll" if exist "%DATA_ROOT%\nefconw.exe" if exist "%DATA_ROOT%\licenses\zako-virtual-mouse\LICENSE" if exist "%DATA_ROOT%\licenses\nefcon\LICENSE" if exist "%DATA_ROOT%\licenses\ZakoVirtualMouse.md" (
-        rmdir /S /Q "%BACKUP_DIR%"
-    )
-    if exist "%BACKUP_DIR%" (
-        echo ERROR: A previous Zako payload backup needs inspection:
-        echo        %BACKUP_DIR%
-        exit /b 1
-    )
+    echo ERROR: A previous Zako payload backup needs inspection:
+    echo        %BACKUP_DIR%
+    echo        Preserve or recover it before retrying payload staging.
+    exit /b 1
 )
 
 if exist "%STAGING_DIR%" rmdir /S /Q "%STAGING_DIR%"
