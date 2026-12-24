@@ -29,6 +29,11 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog \
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
+        Pop $1
+        StrCmp $1 "0" ApolloServiceInstalled
+        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not install and start its Windows service. The installation will stop rather than leave a partially configured host.' 
+        Abort
+        ApolloServiceInstalled:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
         NoController:
         ")
