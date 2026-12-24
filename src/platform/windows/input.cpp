@@ -8,6 +8,7 @@
 #include <Windows.h>
 
 // standard includes
+#include <algorithm>
 #include <cmath>
 #include <thread>
 
@@ -466,7 +467,7 @@ namespace platf {
       raw.vigem = nullptr;
     }
 
-    if (config::input.mouse_mode == "zako") {
+    if (config::input.mouse && config::input.mouse_mode == "zako") {
       raw.vmouse_dev = std::make_unique<vmouse::device_t>(vmouse::create());
       if (raw.vmouse_dev->is_available()) {
         BOOST_LOG(info) << "Zako Virtual Mouse connected"sv;
