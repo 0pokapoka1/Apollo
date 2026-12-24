@@ -9,18 +9,22 @@ rem  Zako Virtual Mouse Driver - Installation Script
 rem  UMDF 2.x HID Minidriver for hardware-level virtual mouse
 rem ============================================================================
 
-set "DRIVER_DIR=%~dp0driver"
+rem Runtime driver payload is kept outside CPack's managed install tree so
+rem it survives an application uninstall when the user retains the driver.
+set "PAYLOAD_ROOT=%ProgramData%\Apollo\ZakoVirtualMouse"
+set "DRIVER_DIR=%PAYLOAD_ROOT%\driver"
 if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
-    rem Release archives may place the driver files next to this script.
-    set "DRIVER_DIR=%~dp0"
+    rem Development/source-tree fallback; packaged installs stage this under ProgramData.
+    set "DRIVER_DIR=%~dp0driver"
+    if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
 )
 
 rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
-set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
-set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
-set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
+set "DIST_DIR=%PAYLOAD_ROOT%\payload"
+set "STAGING_DIR=%PAYLOAD_ROOT%\payload.staging"
+set "BACKUP_DIR=%PAYLOAD_ROOT%\payload.backup"
 set "HAD_OLD_PAYLOAD=0"
 set "OLD_DEVICE_REMOVED=0"
 set "ROLLBACK_PACKAGE_CLEAN=0"
@@ -30,13 +34,11 @@ if exist "%BACKUP_DIR%" (
     echo        Inspect or recover it before retrying; refusing to overwrite it.
     exit /b 57
 )
-set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
 
-rem Check if nefconw.exe exists
-if not exist "%NEFCON%" (
-    rem Fallback: try VDD component location
-    set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
-)
+rem Check for a legacy/source-tree nefcon location only as a fallback.
+if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
 if not exist "%NEFCON%" (
     echo ERROR: nefconw.exe not found.
     echo        Expected at: %ROOT_DIR%\tools\nefconw.exe
