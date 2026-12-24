@@ -33,6 +33,23 @@ if not exist "%NEFCON%" (
 )
 
 rem ----------------------------------------------------------------------------
+rem  Zako Virtual Mouse v1.3.2 requires Windows 11 build 22000 or newer.
+rem  Check this before stopping services or removing an existing driver.
+rem ----------------------------------------------------------------------------
+set "WINDOWS_BUILD="
+for /f %%B in ('powershell -NoProfile -Command "(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber" 2^>nul') do set "WINDOWS_BUILD=%%B"
+if not defined WINDOWS_BUILD (
+    echo ERROR: Unable to determine the Windows build; refusing driver installation.
+    exit /b 51
+)
+if %WINDOWS_BUILD% LSS 22000 (
+    echo ERROR: Zako Virtual Mouse v1.3.2 requires Windows 11 build 22000 or newer.
+    echo        Detected Windows build: %WINDOWS_BUILD%.
+    echo        Existing driver and device state were left unchanged.
+    exit /b 50
+)
+
+rem ----------------------------------------------------------------------------
 rem  Sanity check: refuse to install an unstamped INF (UmdfLibraryVersion still
 rem  contains the literal "$UMDFVERSION$" placeholder). WUDF coinstaller will
 rem  fail with error 87 (ERROR_INVALID_PARAMETER) at DIF_INSTALLDEVICE in that
