@@ -39,7 +39,7 @@ for %%F in ("%SOURCE_ZAKO_LICENSE%" "%SOURCE_NEFCON_LICENSE%" "%SOURCE_NOTICE%")
 rem A previous interrupted update may leave a backup. Remove it only when
 rem the active persistent payload is complete and can be used safely.
 if exist "%BACKUP_DIR%" (
-    if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.inf" if exist "%DATA_ROOT%\nefconw.exe" (
+    if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.inf" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.cat" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.cer" if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.dll" if exist "%DATA_ROOT%\nefconw.exe" if exist "%DATA_ROOT%\licenses\zako-virtual-mouse\LICENSE" if exist "%DATA_ROOT%\licenses\nefcon\LICENSE" if exist "%DATA_ROOT%\licenses\ZakoVirtualMouse.md" (
         rmdir /S /Q "%BACKUP_DIR%"
     )
     if exist "%BACKUP_DIR%" (
