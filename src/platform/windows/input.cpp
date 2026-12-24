@@ -17,6 +17,7 @@
 // local includes
 #include "keylayout.h"
 #include "misc.h"
+#include "virtual_mouse.h"
 #include "src/config.h"
 #include "src/globals.h"
 #include "src/logging.h"
@@ -446,6 +447,9 @@ namespace platf {
     }
 
     vigem_t *vigem;
+    std::unique_ptr<vmouse::device_t> vmouse_dev;
+    int vmouse_vscroll_accum = 0;
+    int vmouse_hscroll_accum = 0;
 
     decltype(CreateSyntheticPointerDevice) *fnCreateSyntheticPointerDevice;
     decltype(InjectSyntheticPointerInput) *fnInjectSyntheticPointerInput;
@@ -460,6 +464,15 @@ namespace platf {
     if (raw.vigem->init()) {
       delete raw.vigem;
       raw.vigem = nullptr;
+    }
+
+    if (config::input.mouse_mode == "zako") {
+      raw.vmouse_dev = std::make_unique<vmouse::device_t>(vmouse::create());
+      if (raw.vmouse_dev->is_available()) {
+        BOOST_LOG(info) << "Zako Virtual Mouse connected"sv;
+      } else {
+        BOOST_LOG(warning) << "Zako Virtual Mouse unavailable; using SendInput"sv;
+      }
     }
 
     // Get pointers to virtual touch/pen input functions (Win10 1809+)
@@ -532,6 +545,12 @@ namespace platf {
   }
 
   void move_mouse(input_t &input, int deltaX, int deltaY) {
+    auto &raw = *(input_raw_t *) input.get();
+    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
+      raw.vmouse_dev->move(static_cast<int16_t>(std::clamp(deltaX, -32767, 32767)), static_cast<int16_t>(std::clamp(deltaY, -32767, 32767)));
+      return;
+    }
+
     INPUT i {};
 
     i.type = INPUT_MOUSE;
@@ -559,6 +578,19 @@ namespace platf {
   }
 
   void button_mouse(input_t &input, int button, bool release) {
+    auto &raw = *(input_raw_t *) input.get();
+    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
+      uint8_t mask = 0;
+      switch (button) {
+        case 1: mask = vmouse::BTN_LEFT; break;
+        case 2: mask = vmouse::BTN_MIDDLE; break;
+        case 3: mask = vmouse::BTN_RIGHT; break;
+        case 4: mask = vmouse::BTN_SIDE; break;
+        default: mask = vmouse::BTN_EXTRA; break;
+      }
+      if (raw.vmouse_dev->button(mask, release)) return;
+    }
+
     INPUT i {};
 
     i.type = INPUT_MOUSE;
@@ -582,6 +614,18 @@ namespace platf {
   }
 
   void scroll(input_t &input, int distance) {
+    auto &raw = *(input_raw_t *) input.get();
+    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
+      raw.vmouse_vscroll_accum += distance;
+      while (raw.vmouse_vscroll_accum <= -WHEEL_DELTA || raw.vmouse_vscroll_accum >= WHEEL_DELTA) {
+        const auto notches = static_cast<int8_t>(std::clamp(raw.vmouse_vscroll_accum / WHEEL_DELTA, -127, 127));
+        if (!raw.vmouse_dev->scroll(notches)) { raw.vmouse_vscroll_accum = 0; break; }
+        raw.vmouse_vscroll_accum -= static_cast<int>(notches) * WHEEL_DELTA;
+      }
+      return;
+    }
+    raw.vmouse_vscroll_accum = 0;
+
     INPUT i {};
 
     i.type = INPUT_MOUSE;
@@ -594,6 +638,18 @@ namespace platf {
   }
 
   void hscroll(input_t &input, int distance) {
+    auto &raw = *(input_raw_t *) input.get();
+    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
+      raw.vmouse_hscroll_accum += distance;
+      while (raw.vmouse_hscroll_accum <= -WHEEL_DELTA || raw.vmouse_hscroll_accum >= WHEEL_DELTA) {
+        const auto notches = static_cast<int8_t>(std::clamp(raw.vmouse_hscroll_accum / WHEEL_DELTA, -127, 127));
+        if (!raw.vmouse_dev->hscroll(notches)) { raw.vmouse_hscroll_accum = 0; break; }
+        raw.vmouse_hscroll_accum -= static_cast<int>(notches) * WHEEL_DELTA;
+      }
+      return;
+    }
+    raw.vmouse_hscroll_accum = 0;
+
     INPUT i {};
 
     i.type = INPUT_MOUSE;
