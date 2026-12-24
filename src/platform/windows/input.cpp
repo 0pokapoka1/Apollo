@@ -611,10 +611,8 @@ namespace platf {
         // Release every backend that received the matching press. In
         // particular, do not send a synthetic SendInput-up for a press that
         // was delivered only through Zako if its release report now fails.
-        if (fallback_was_pressed) {
-          // A matching press was injected through SendInput. Release it there
-          // as well, even if Zako has recovered in the meantime.
-        } else if (zako_was_pressed || sent) {
+        if (!vmouse::detail::should_sendinput_button_release(
+              fallback_was_pressed, zako_was_pressed, sent)) {
           return;
         }
       } else {
