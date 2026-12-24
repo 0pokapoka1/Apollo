@@ -12,6 +12,8 @@ rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
 set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
+set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
+set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
 set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 
 rem Check if nefconw.exe exists
@@ -114,12 +116,24 @@ if errorlevel 1 (
     goto :restart_service
 )
 
-rem Clean up files
-if exist "%DIST_DIR%" (
-    rmdir /S /Q "%DIST_DIR%"
+rem Remove payload, any interrupted staging directory, and preserved backup
+rem only after device and DriverStore cleanup have been verified.
+for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%") do (
+    if exist "%%~D" (
+        rmdir /S /Q "%%~D"
+        if exist "%%~D" (
+            echo ERROR: Could not remove Virtual Mouse files: %%~D
+            echo        Driver cleanup succeeded, but file cleanup needs attention.
+            set "UNINSTALL_RESULT=2"
+        )
+    )
 )
 
-echo Virtual Mouse driver uninstalled.
+if "!UNINSTALL_RESULT!"=="0" (
+    echo Virtual Mouse driver and retained payload files uninstalled.
+) else (
+    echo Virtual Mouse driver removed, but one or more payload folders remain.
+)
 
 :restart_service
 rem Restart Apollo service if it was running before and still exists.
