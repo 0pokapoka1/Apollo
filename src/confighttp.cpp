@@ -1349,10 +1349,11 @@ namespace confighttp {
     const std::wstring cmd_exe = std::wstring(system_dir.data(), system_len) + L"\\cmd.exe";
     std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + script.native() + L"\"\"";
     // Keep the batch file and its child processes in one job so a live
-    // caller can terminate the whole process tree on timeout. Do not use
-    // KILL_ON_JOB_CLOSE: this script stops ApolloService, which can terminate
-    // this caller while the script must continue and restart the service.
-    // With the default limits, the job remains alive until its processes exit.
+    // caller can terminate the whole process tree on timeout. The service
+    // wrapper allows breakaway, so create cmd.exe outside its job before
+    // assigning it here; stopping ApolloService must not kill this script.
+    // Do not use KILL_ON_JOB_CLOSE: the job must outlive this caller if needed.
+    // With default limits, it remains alive until its processes exit.
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job) {
       error = "Unable to create Zako process job (Win32 error " +
