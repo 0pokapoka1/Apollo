@@ -39,7 +39,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
             nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
             Pop $1
             StrCmp $1 \"0\" ZakoChoiceDone
-            MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup was not fully verified. Its persistent payload has been retained in ProgramData so cleanup can be retried after reinstalling Apollo.'
+            MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup was not fully verified. Its persistent payload has been retained in ProgramData so cleanup can be retried after reinstalling Apollo.' /SD IDOK
             Goto ZakoChoiceDone
         KeepZako:
             DetailPrint 'Keeping the Zako Virtual Mouse driver and its ProgramData payload.'
