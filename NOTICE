@@ -1,3 +1,10 @@
 ©2018 Valve Corporation. Steam and the Steam logo are trademarks and/or
 registered trademarks of Valve Corporation in the U.S. and/or other countries. All
 rights reserved.
+
+Third-party input integration
+=============================
+
+The Windows build includes a client-side HID integration adapted from Foundation Sunshine (GPL-3.0); Apollo does not use or claim Foundation Sunshine branding. The optional Zako Virtual Mouse driver v1.3.2 is a separate proprietary binary component. Its license permits distribution of the pre-built binary as part of a host software package and prohibits modifying the driver or removing its proprietary notices. The driver files are downloaded with SHA-256 verification and are packaged unchanged. Copyright (c) 2025 AlkaidLab. All rights reserved. https://github.com/AlkaidLab/ZakoVirtualMouse
+
+nefcon v1.18.74 is included as an installer helper under the MIT License, Copyright (c) 2022-2025 Nefarius Software Solutions e.U. https://github.com/nefarius/nefcon

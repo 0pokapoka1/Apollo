@@ -18,6 +18,9 @@ install(FILES ${VIGEMBUS_INSTALLER}
         RENAME "vigembus_installer.exe"
         COMPONENT gamepad)
 
+# Zako Virtual Mouse payload and installer helper
+include(${CMAKE_MODULE_PATH}/packaging/zako_vmouse.cmake)
+
 # Adding tools
 install(TARGETS dxgi-info RUNTIME DESTINATION "tools" COMPONENT dxgi)
 install(TARGETS audio-info RUNTIME DESTINATION "tools" COMPONENT audio)
