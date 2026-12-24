@@ -14,7 +14,7 @@ const vmouseAvailable = ref(false)
 const vmouseBusy = ref('')
 const vmouseError = ref('')
 
-async function refreshVmouseStatus(attempt = 0, maxAttempts = 5) {
+async function refreshVmouseStatus(attempt = 0, maxAttempts = 5, retryDelay = 1000) {
   try {
     const response = await fetch('/api/vmouse/status')
     const data = await response.json()
@@ -23,8 +23,8 @@ async function refreshVmouseStatus(attempt = 0, maxAttempts = 5) {
   } catch (error) {
     vmouseAvailable.value = false
     if (attempt < maxAttempts) {
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      return refreshVmouseStatus(attempt + 1, maxAttempts)
+      await new Promise(resolve => setTimeout(resolve, retryDelay))
+      return refreshVmouseStatus(attempt + 1, maxAttempts, retryDelay)
     }
     vmouseError.value = error.message
   }
@@ -45,7 +45,9 @@ async function runVmouseAction(action) {
   } catch (error) {
     const serviceRestarting = error instanceof TypeError
     vmouseError.value = serviceRestarting ? '' : error.message
-    await refreshVmouseStatus(0, serviceRestarting ? 30 : 5)
+    // A driver operation may stop and restart ApolloService. Allow enough
+    // recovery time for PnP cleanup and service startup before reporting failure.
+    await refreshVmouseStatus(0, serviceRestarting ? 60 : 5, serviceRestarting ? 1500 : 1000)
   } finally {
     vmouseBusy.value = ''
   }
