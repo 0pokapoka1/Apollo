@@ -356,7 +356,17 @@ namespace platf {
           return false;
         }
 
-        return sendReportDirect(buttons, dx, dy, 0, 0);
+        if (sendReportDirect(buttons, dx, dy, 0, 0)) {
+          return true;
+        }
+
+        // Movement is relative input: never replay a failed batch after the
+        // HID device reconnects, or the cursor may jump unexpectedly.
+        std::lock_guard<std::mutex> lk(state_mutex);
+        accum_dx = 0;
+        accum_dy = 0;
+        accum_dirty = false;
+        return false;
       }
 
       void
@@ -540,14 +550,13 @@ namespace platf {
 
     bool
     device_t::move(int16_t delta_x, int16_t delta_y) {
-      if (!impl) {
+      if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
 
-      // Even if hDevice is currently INVALID (driver disconnect / re-install),
-      // we keep accumulating so that when the flush thread or the next
-      // button/scroll call re-opens the device, the latest deltas are flushed
-      // out instead of getting silently dropped.
+      // Only queue movement while the HID device is known to be available.
+      // If it disconnects before the flush, flush_accumulated() drops the
+      // failed batch instead of replaying stale relative movement on reconnect.
       bool should_notify = false;
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
