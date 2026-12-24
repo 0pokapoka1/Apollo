@@ -11,6 +11,7 @@ const props = defineProps([
 const config = ref(props.config)
 config.value.mouse_mode ||= 'sendinput'
 const vmouseAvailable = ref(false)
+const vmouseStatusLoaded = ref(false)
 const vmouseBusy = ref('')
 const vmouseError = ref('')
 
@@ -24,6 +25,7 @@ async function refreshVmouseStatus(attempt = 0, maxAttempts = 5, retryDelay = 10
     const data = await response.json()
     if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
     vmouseAvailable.value = Boolean(data.available)
+    vmouseStatusLoaded.value = true
   } catch (error) {
     vmouseAvailable.value = false
     if (attempt < maxAttempts) {
@@ -47,6 +49,7 @@ async function waitForVmouseAvailability(expectedAvailable) {
       const data = await response.json()
       if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
       vmouseAvailable.value = Boolean(data.available)
+      vmouseStatusLoaded.value = true
       if (vmouseAvailable.value === expectedAvailable) return true
     } catch (error) {
       if (!(error instanceof TypeError)) {
@@ -253,11 +256,11 @@ onMounted(() => {
       </div>
       <div class="d-flex gap-2 mt-2">
         <button type="button" class="btn btn-sm btn-outline-primary"
-                :disabled="vmouseBusy !== '' || vmouseAvailable" @click="runVmouseAction('install')">
+                :disabled="vmouseBusy !== '' || !vmouseStatusLoaded || vmouseAvailable" @click="runVmouseAction('install')">
           {{ vmouseBusy === 'install' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_install') }}
         </button>
         <button type="button" class="btn btn-sm btn-outline-secondary"
-                :disabled="vmouseBusy !== '' || !vmouseAvailable" @click="runVmouseAction('uninstall')">
+                :disabled="vmouseBusy !== '' || !vmouseStatusLoaded || !vmouseAvailable" @click="runVmouseAction('uninstall')">
           {{ vmouseBusy === 'uninstall' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_uninstall') }}
         </button>
       </div>
