@@ -55,6 +55,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
             /SD IDNO IDNO NoSudoVDA
             nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\"'
         NoSudoVDA:
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
         StrCmp $0 \"1\" AllowDeleteZakoPayload
         IfSilent NoDelete
         MessageBox MB_OK|MB_ICONEXCLAMATION \
@@ -66,7 +67,6 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
             /SD IDNO IDNO NoDelete
             RMDir /r \\\"$INSTDIR\\\"
         NoDelete:
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
         ")
         
 # Adding an option for the start menu
