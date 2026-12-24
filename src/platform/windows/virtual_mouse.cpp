@@ -138,7 +138,7 @@ namespace platf {
       }
 
       bool
-      should_close_on_write_error(unsigned long err) {
+      should_attempt_immediate_reopen(unsigned long err) {
         return err == ERROR_DEVICE_NOT_CONNECTED || err == ERROR_GEN_FAILURE;
       }
 
@@ -525,28 +525,25 @@ namespace platf {
         BOOL result = HidD_SetFeature(hDevice, (PVOID) report.data(), static_cast<ULONG>(report.size()));
 
         if (!result) {
-          DWORD err = GetLastError();
-          if (detail::should_close_on_write_error(err)) {
-            VMOUSE_LOG(warning) << "vmouse: Device disconnected, closing handle (will retry)"sv;
-            close();
-            // Do NOT stop the flush thread here: keeping it alive lets queued
-            // mouse movement be flushed automatically once the device is back.
-            //
-            // Zero-latency recovery: try to reopen and resend immediately so
-            // the current input event isn't dropped. The new PDO is usually
-            // already enumerable by the time HidD_SetFeature returns the
-            // error. Bookkeep last_reopen_attempt so the flush-thread
-            // heartbeat doesn't re-attempt within REOPEN_RETRY_INTERVAL.
-            last_reopen_attempt = std::chrono::steady_clock::now();
-            if (open()) {
-              VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (immediate)"sv;
-              if (HidD_SetFeature(hDevice, (PVOID) report.data(), static_cast<ULONG>(report.size()))) {
-                return true;
-              }
-              // Reopen succeeded but write still failed — fall through and let
-              // future calls retry. Don't close again; the handle may still be
-              // valid, just temporarily refusing.
+          const DWORD err = GetLastError();
+          // A failed report means this HID path is not currently usable, even
+          // when Windows reports an error other than DEVICE_NOT_CONNECTED or
+          // GEN_FAILURE. Mark it unavailable so input.cpp falls back to
+          // SendInput instead of silently queueing movement that cannot flush.
+          close();
+          last_reopen_attempt = std::chrono::steady_clock::now();
+
+          // For known disconnect errors, try one immediate re-enumeration. For
+          // other errors, wait for the normal throttled recovery path.
+          if (detail::should_attempt_immediate_reopen(err) && open()) {
+            VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (immediate)"sv;
+            if (HidD_SetFeature(hDevice, (PVOID) report.data(), static_cast<ULONG>(report.size()))) {
+              return true;
             }
+            // The reopened handle also failed. Close it so callers reliably
+            // observe the unavailable state and use the fallback input path.
+            close();
+            last_reopen_attempt = std::chrono::steady_clock::now();
           }
           return false;
         }
