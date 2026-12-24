@@ -29,9 +29,10 @@ set "SERVICE_WAS_RUNNING=0"
 sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
     rem Service exists; check if it's running
-    sc query ApolloService | find /I "RUNNING" >nul 2>&1
-    if not errorlevel 1 (
-        set "SERVICE_WAS_RUNNING=1"
+    sc query ApolloService | find /I "STOPPED" >nul 2>&1
+    if errorlevel 1 (
+        sc query ApolloService | find /I "RUNNING" >nul 2>&1
+        if not errorlevel 1 set "SERVICE_WAS_RUNNING=1"
         sc stop ApolloService >nul 2>&1
     )
     rem Do not force-kill a PID from an SCM snapshot: it could be reused.
@@ -166,7 +167,7 @@ exit /b 0
 
 :wait_for_apollo_service_stop
 rem sc stop is asynchronous; do not touch the HID device until SCM confirms STOPPED.
-for /L %%I in (1,1,15) do (
+for /L %%I in (1,1,30) do (
     sc query ApolloService | find /I "STOPPED" >nul 2>&1
     if not errorlevel 1 exit /b 0
     timeout /t 1 /nobreak >nul 2>&1
