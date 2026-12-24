@@ -9,6 +9,7 @@
 #pragma once
 
 #include <array>
+#include <vector>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -30,6 +31,11 @@ namespace platf {
       output_report_t
       build_output_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
                           int8_t scroll_v, int8_t scroll_h);
+
+      bool
+      populate_feature_report_buffer(
+        const output_report_t &report,
+        std::vector<uint8_t> &buffer);
 
       uint8_t
       apply_button_transition(uint8_t current_buttons, uint8_t button_mask,
