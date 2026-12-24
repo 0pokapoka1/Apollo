@@ -45,8 +45,8 @@ TEST(VMouseReportTests, FeatureReportBufferMatchesCollectionLength) {
     std::vector<uint8_t>(report.begin(), report.end()));
   EXPECT_EQ(std::vector<uint8_t>(buffer.begin() + 8, buffer.end()),
     (std::vector<uint8_t>{0, 0, 0, 0}));
-  EXPECT_FALSE(platf::vmouse::detail::populate_feature_report_buffer(report,
-    std::vector<uint8_t>(7, 0)));
+  std::vector<uint8_t> short_buffer(7, 0);
+  EXPECT_FALSE(platf::vmouse::detail::populate_feature_report_buffer(report, short_buffer));
 }
 
 TEST(VMouseReportTests, ApplyButtonTransitionMaintainsAggregateState) {
