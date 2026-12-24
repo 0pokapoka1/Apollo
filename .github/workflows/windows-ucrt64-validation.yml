@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Keep only the latest branch validation running while the integration is
+# being refined; older commits cannot produce the final installer.
+concurrency:
+  group: zako-integration-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows-ucrt64:
     runs-on: windows-latest
