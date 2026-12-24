@@ -86,6 +86,17 @@ TEST(VMouseReportTests, RelativeDeltaSplitsAxesIndependently) {
   EXPECT_EQ(y, 0);
 }
 
+TEST(VMouseReportTests, FailedBatchDiscardsOnlyItsCapturedRemainder) {
+  int64_t pending = 37233;
+  pending += 1200;  // A new move arrived while the captured report was in flight.
+  platf::vmouse::detail::discard_captured_delta(pending, 37233);
+  EXPECT_EQ(pending, 1200);
+
+  pending = -37233 - 900;
+  platf::vmouse::detail::discard_captured_delta(pending, -37233);
+  EXPECT_EQ(pending, -900);
+}
+
 TEST(VMouseReportTests, DisconnectErrorsTriggerHandleClose) {
   EXPECT_TRUE(platf::vmouse::detail::should_close_on_write_error(ERROR_DEVICE_NOT_CONNECTED));
   EXPECT_TRUE(platf::vmouse::detail::should_close_on_write_error(ERROR_GEN_FAILURE));
