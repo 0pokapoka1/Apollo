@@ -208,8 +208,15 @@ if not errorlevel 1 (
     echo No previous driver found, OK.
 )
 
-rem Clean up stale driver packages from DriverStore (locale-independent)
-powershell -NoProfile -Command "Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet } | ForEach-Object { Write-Host ('Removing stale driver package: ' + $_.Name); pnputil /delete-driver $_.Name /force | Out-Null }"
+rem Clean up stale driver packages from DriverStore (locale-independent).
+rem Do not continue with a new installation if any old package cannot be removed.
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing stale driver package: ' + $package.Name); & pnputil /delete-driver $package.Name /force | Out-Null; if ($LASTEXITCODE -ne 0) { Write-Error ('pnputil failed to remove ' + $package.Name); exit $LASTEXITCODE } }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' stale Zako package(s).'); exit 1 }"
+if errorlevel 1 (
+    echo ERROR: Stale Zako driver packages could not be removed and verified.
+    echo        The new driver will not be installed over an uncertain DriverStore state.
+    set "INSTALL_RESULT=56"
+    goto :restart_service
+)
 
 rem ============================================================================
 rem  Install Certificate and Driver
