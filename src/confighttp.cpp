@@ -1321,6 +1321,8 @@ namespace confighttp {
 
 #ifdef _WIN32
   bool run_vmouse_script(const wchar_t *script_name, DWORD &exit_code, std::string &error) {
+    static std::mutex vmouse_script_mutex;
+    std::lock_guard<std::mutex> vmouse_lock(vmouse_script_mutex);
     std::vector<wchar_t> module_path(32768);
     const DWORD module_len = GetModuleFileNameW(nullptr, module_path.data(), static_cast<DWORD>(module_path.size()));
     if (module_len == 0 || module_len >= module_path.size()) {
@@ -1330,7 +1332,8 @@ namespace confighttp {
     fs::path install_root = fs::path(std::wstring(module_path.data(), module_len)).parent_path();
     if (install_root.filename() == L"tools") install_root = install_root.parent_path();
     const fs::path script = install_root / L"scripts" / L"vmouse" / script_name;
-    if (!fs::is_regular_file(script)) {
+    std::error_code script_error;
+    if (!fs::is_regular_file(script, script_error)) {
       error = "Zako management script is missing";
       return false;
     }
