@@ -211,8 +211,20 @@ if not "!INSTALL_RESULT!"=="0" (
     set "INSTALL_RESULT=!ERRORLEVEL!"
 )
 
+rem Do not trust nefcon/pnputil exit codes alone: pnputil can return success
+rem after staging the package even when Windows finds no better matching driver.
+rem Verify that exactly one matching device is present, healthy, and using the
+rem DriverVer shipped in this installer before reporting success.
 if "!INSTALL_RESULT!"=="0" (
-    echo Virtual Mouse driver installation completed successfully!
+    powershell -NoProfile -Command "try { $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; if ([version]$have -ne $want) { exit 1 }; exit 0 } catch { exit 1 }"
+    if errorlevel 1 (
+        echo ERROR: Driver package command completed, but the installed device could not be verified.
+        set "INSTALL_RESULT=52"
+    )
+)
+
+if "!INSTALL_RESULT!"=="0" (
+    echo Virtual Mouse driver installation completed and verified successfully!
 ) else (
     echo Virtual Mouse driver installation failed with error !INSTALL_RESULT!
     echo Recent SetupAPI lines for ZakoVirtualMouse:
