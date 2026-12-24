@@ -24,8 +24,8 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\stage-vmouse-payload.bat\\\"'
         Pop $1
         StrCmp $1 \"0\" VmousePayloadReady
-        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not stage the Zako Virtual Mouse files in ProgramData. The installation cannot safely continue.'
-        Abort
+        MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not pre-stage the optional Zako Virtual Mouse payload. Apollo will still be installed; install Zako later from the Inputs settings after resolving the payload issue.' /SD IDOK
+        DetailPrint 'Optional Zako payload staging failed; continuing with Apollo installation.'
         VmousePayloadReady:
         nsExec::ExecToLog \
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
