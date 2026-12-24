@@ -265,11 +265,10 @@ namespace platf {
               // a silent driver removal and close the stale handle.
               // Throttled by REOPEN_RETRY_INTERVAL.
               //
-              // Drop state_mutex before taking send_mutex: every public API
-              // (move/button/scroll) takes state_mutex first and only then
-              // touches send_mutex via sendReportDirect, so reversing the
-              // order here would risk a future deadlock if any caller starts
-              // holding both at the same time.
+              // Drop state_mutex before taking send_mutex. The combined
+              // lock order is send_mutex -> state_mutex; move() only takes
+              // state_mutex and never waits for send_mutex. Keeping this path
+              // unlocked before send_mutex avoids a lock-order cycle.
               if (!accum_dirty) {
                 lk.unlock();
                 std::lock_guard<std::mutex> send_lk(send_mutex);
