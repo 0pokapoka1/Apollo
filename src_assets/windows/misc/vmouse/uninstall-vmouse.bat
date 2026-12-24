@@ -37,8 +37,13 @@ if not errorlevel 1 (
     for /f "tokens=3" %%P in ('sc queryex ApolloService ^| findstr /R /C:"PID *:"') do (
         if not "%%P"=="0" taskkill /f /pid %%P >nul 2>&1
     )
-    timeout /t 1 /nobreak >nul 2>&1
-    echo Apollo service stopped.
+    call :wait_for_apollo_service_stop
+    if errorlevel 1 (
+        echo ERROR: Apollo service did not reach STOPPED state; refusing to remove the driver.
+        set "UNINSTALL_RESULT=1"
+        goto :restart_service
+    )
+    echo Apollo service stopped and verified.
 ) else (
     echo Apollo service not installed, OK.
 )
@@ -159,3 +164,15 @@ for /f %%C in ('powershell -NoProfile -Command ^
     "$devices = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') }; @($devices).Count"') do set "COUNT=%%C"
 endlocal & set "%~1=%COUNT%"
 exit /b 0
+
+:wait_for_apollo_service_stop
+rem sc stop is asynchronous; do not touch the HID device until SCM confirms STOPPED.
+for /L %%I in (1,1,15) do (
+    sc query ApolloService | find /I "STOPPED" >nul 2>&1
+    if not errorlevel 1 exit /b 0
+    timeout /t 1 /nobreak >nul 2>&1
+)
+sc query ApolloService | find /I "STOPPED" >nul 2>&1
+if errorlevel 1 exit /b 1
+exit /b 0
+
