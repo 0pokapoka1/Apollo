@@ -320,6 +320,11 @@ exit /b !INSTALL_RESULT!
 if "!HAD_OLD_PAYLOAD!"=="1" (
     echo Restoring the previous Virtual Mouse payload...
     if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
+    if exist "%DIST_DIR%" (
+        echo ERROR: Could not remove the failed replacement payload.
+        echo        The previous payload backup remains at: %BACKUP_DIR%
+        exit /b 1
+    )
     move "%BACKUP_DIR%" "%DIST_DIR%" >nul
     if errorlevel 1 (
         echo ERROR: Could not restore the previous payload.
