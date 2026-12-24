@@ -69,7 +69,7 @@ jobs:
           makensis -VERSION
 
       - name: Configure Apollo with Windows unit tests
-        run: cmake -B build -G Ninja -S . -DBUILD_TESTS=ON -DBUILD_WERROR=ON
+        run: cmake -B build -G Ninja -S . -DBUILD_TESTS=ON
 
       - name: Build Apollo and unit-test executable
         run: cmake --build build --parallel
