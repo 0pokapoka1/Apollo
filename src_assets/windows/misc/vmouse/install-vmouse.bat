@@ -105,6 +105,19 @@ if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
 call :count_vmouse_devices EXISTING_VIRTUAL_MOUSE_DEVICES
 if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 
+rem A live Zako device must have its previous complete payload available so
+rem a failed replacement can restore the exact prior INF and signed files.
+if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 (
+    for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
+        if not exist "%DIST_DIR%\%%F" (
+            echo ERROR: An existing Zako device is active, but its previous payload is incomplete.
+            echo        Refusing replacement because a safe rollback cannot be guaranteed.
+            echo        Missing: %DIST_DIR%\%%F
+            exit /b 58
+        )
+    )
+)
+
 rem Stage and verify the complete new payload before replacing the active copy.
 rem Keep a backup until driver installation and device verification succeed.
 if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
