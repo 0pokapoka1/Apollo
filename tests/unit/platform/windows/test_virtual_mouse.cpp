@@ -59,6 +59,33 @@ TEST(VMouseReportTests, BuildOutputReportKeepsScrollBytesIndependent) {
   EXPECT_EQ(report[7], 0x7F);
 }
 
+TEST(VMouseReportTests, RelativeDeltaIsSplitWithoutLosingRemainder) {
+  int64_t remaining = 70000;
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), 32767);
+  EXPECT_EQ(remaining, 37233);
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), 32767);
+  EXPECT_EQ(remaining, 4466);
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), 4466);
+  EXPECT_EQ(remaining, 0);
+
+  remaining = -70000;
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), -32767);
+  EXPECT_EQ(remaining, -37233);
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), -32767);
+  EXPECT_EQ(remaining, -4466);
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(remaining), -4466);
+  EXPECT_EQ(remaining, 0);
+}
+
+TEST(VMouseReportTests, RelativeDeltaSplitsAxesIndependently) {
+  int64_t x = 40000;
+  int64_t y = -12;
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(x), 32767);
+  EXPECT_EQ(platf::vmouse::detail::take_relative_delta(y), -12);
+  EXPECT_EQ(x, 7233);
+  EXPECT_EQ(y, 0);
+}
+
 TEST(VMouseReportTests, DisconnectErrorsTriggerHandleClose) {
   EXPECT_TRUE(platf::vmouse::detail::should_close_on_write_error(ERROR_DEVICE_NOT_CONNECTED));
   EXPECT_TRUE(platf::vmouse::detail::should_close_on_write_error(ERROR_GEN_FAILURE));
