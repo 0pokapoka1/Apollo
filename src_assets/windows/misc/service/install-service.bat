@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal DisableDelayedExpansion
 
 for %%I in ("%~dp0\..") do set "ROOT_DIR=%%~fI"
 set "SERVICE_NAME=ApolloService"
@@ -7,6 +7,7 @@ set "SERVICE_BIN=%ROOT_DIR%\tools\sunshinesvc.exe"
 set "SERVICE_CONFIG_DIR=%LOCALAPPDATA%\SudoMaker\Apollo"
 set "SERVICE_CONFIG_FILE=%SERVICE_CONFIG_DIR%\service_start_type.txt"
 set "SERVICE_START_TYPE=demand"
+setlocal EnableDelayedExpansion
 
 if not exist "%SERVICE_BIN%" (
     echo ERROR: Apollo service executable is missing: %SERVICE_BIN%
