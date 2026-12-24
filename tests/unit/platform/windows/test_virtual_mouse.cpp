@@ -118,8 +118,8 @@ TEST(VMouseReportTests, FailedBatchDiscardsOnlyItsCapturedRemainder) {
 
 TEST(VMouseReportTests, DisconnectErrorsTriggerImmediateReopen) {
   EXPECT_TRUE(platf::vmouse::detail::should_attempt_immediate_reopen(ERROR_DEVICE_NOT_CONNECTED));
-  EXPECT_TRUE(platf::vmouse::detail::should_close_on_write_error(ERROR_GEN_FAILURE));
-  EXPECT_FALSE(platf::vmouse::detail::should_close_on_write_error(ERROR_INVALID_PARAMETER));
+  EXPECT_TRUE(platf::vmouse::detail::should_attempt_immediate_reopen(ERROR_GEN_FAILURE));
+  EXPECT_FALSE(platf::vmouse::detail::should_attempt_immediate_reopen(ERROR_INVALID_PARAMETER));
 }
 
 #endif
