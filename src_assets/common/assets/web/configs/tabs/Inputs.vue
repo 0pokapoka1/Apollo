@@ -48,6 +48,14 @@ async function runVmouseAction(action) {
     // A driver operation may stop and restart ApolloService. Allow enough
     // recovery time for PnP cleanup and service startup before reporting failure.
     await refreshVmouseStatus(0, serviceRestarting ? 60 : 5, serviceRestarting ? 1500 : 1000)
+    if (serviceRestarting && !vmouseError.value) {
+      const expectedAvailable = action === 'install'
+      if (vmouseAvailable.value !== expectedAvailable) {
+        vmouseError.value = action === 'install'
+          ? 'Apollo restarted, but the Zako Virtual Mouse device is not available. Check the Windows driver installation status.'
+          : 'Apollo restarted, but the Zako Virtual Mouse device is still detected. Driver removal may not have completed.'
+      }
+    }
   } finally {
     vmouseBusy.value = ''
   }
