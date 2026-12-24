@@ -442,10 +442,12 @@ powershell -NoProfile -Command "try { $l = Select-String -LiteralPath $env:VMOUS
 if errorlevel 1 (
     echo ERROR: Previous driver rollback could not be verified. nefcon exit code: !ROLLBACK_DRIVER_RC!.
     echo        The old payload remains restored at: %DIST_DIR%
+    set "ROLLBACK_DRIVER_RESULT=1"
 ) else (
     echo Previous Zako driver and device restored and verified.
+    set "ROLLBACK_DRIVER_RESULT=0"
 )
-exit /b 0
+exit /b !ROLLBACK_DRIVER_RESULT!
 
 :count_vmouse_devices
 setlocal
