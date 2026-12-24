@@ -22,6 +22,7 @@ set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
 set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
 set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
 set "HAD_OLD_PAYLOAD=0"
+set "OLD_DEVICE_REMOVED=0"
 if exist "%BACKUP_DIR%" (
     echo ERROR: A previous Virtual Mouse payload backup already exists:
     echo        %BACKUP_DIR%
@@ -231,6 +232,7 @@ if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     goto :restart_service
 ) else (
     echo All existing device nodes removed.
+    if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "OLD_DEVICE_REMOVED=1"
 )
 
 rem Uninstall previous driver
@@ -362,7 +364,26 @@ if "!HAD_OLD_PAYLOAD!"=="1" (
         echo        The backup remains at: %BACKUP_DIR%
     ) else (
         echo Previous Virtual Mouse payload restored.
+        if "!OLD_DEVICE_REMOVED!"=="1" call :restore_previous_driver
     )
+)
+exit /b 0
+
+:restore_previous_driver
+rem The previous device node and DriverStore package may have been removed
+rem before the replacement failed. Recreate the old device node from the
+rem restored payload, then verify its original DriverVer and healthy PnP state.
+set "VMOUSE_ROLLBACK_INF=%DIST_DIR%\ZakoVirtualMouse.inf"
+echo Restoring the previously installed Zako driver...
+"%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da --no-duplicates
+"%NEFCON%" --install-driver --inf-path "%VMOUSE_ROLLBACK_INF%"
+set "ROLLBACK_DRIVER_RC=!ERRORLEVEL!"
+powershell -NoProfile -Command "try { $l = Select-String -LiteralPath $env:VMOUSE_ROLLBACK_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; if ([version]$have -ne $want) { exit 1 }; exit 0 } catch { exit 1 }"
+if errorlevel 1 (
+    echo ERROR: Previous driver rollback could not be verified. nefcon exit code: !ROLLBACK_DRIVER_RC!.
+    echo        The old payload remains restored at: %DIST_DIR%
+) else (
+    echo Previous Zako driver and device restored and verified.
 )
 exit /b 0
 
