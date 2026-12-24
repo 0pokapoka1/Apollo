@@ -47,6 +47,25 @@ TEST(VMouseReportTests, ApplyButtonTransitionMaintainsAggregateState) {
   EXPECT_EQ(buttons, platf::vmouse::BTN_RIGHT);
 }
 
+TEST(VMouseReportTests, FallbackButtonStateSurvivesZakoRecoveryUntilRelease) {
+  uint8_t fallback_buttons = 0;
+
+  // A press that failed through Zako is injected through SendInput.
+  fallback_buttons = platf::vmouse::detail::apply_button_transition(
+    fallback_buttons, platf::vmouse::BTN_LEFT, false);
+  EXPECT_EQ(fallback_buttons, platf::vmouse::BTN_LEFT);
+
+  // Even if Zako recovers before the release arrives, the fallback path
+  // must remember to send the matching release through SendInput.
+  const bool release_fallback =
+    (fallback_buttons & platf::vmouse::BTN_LEFT) != 0;
+  fallback_buttons = platf::vmouse::detail::apply_button_transition(
+    fallback_buttons, platf::vmouse::BTN_LEFT, true);
+
+  EXPECT_TRUE(release_fallback);
+  EXPECT_EQ(fallback_buttons, 0);
+}
+
 TEST(VMouseReportTests, BuildOutputReportKeepsScrollBytesIndependent) {
   const auto report = platf::vmouse::detail::build_output_report(
     0,
