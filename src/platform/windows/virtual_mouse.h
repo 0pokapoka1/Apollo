@@ -40,6 +40,9 @@ namespace platf {
 
       int16_t
       take_relative_delta(int64_t &remaining);
+
+      void
+      discard_captured_delta(int64_t &accumulated, int64_t captured);
     }  // namespace detail
 
     /**
