@@ -13,7 +13,7 @@ const vmouseAvailable = ref(false)
 const vmouseBusy = ref('')
 const vmouseError = ref('')
 
-async function refreshVmouseStatus() {
+async function refreshVmouseStatus(attempt = 0) {
   try {
     const response = await fetch('/api/vmouse/status')
     const data = await response.json()
@@ -21,6 +21,10 @@ async function refreshVmouseStatus() {
     vmouseAvailable.value = Boolean(data.available)
   } catch (error) {
     vmouseAvailable.value = false
+    if (attempt < 5) {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      return refreshVmouseStatus(attempt + 1)
+    }
     vmouseError.value = error.message
   }
 }
@@ -38,7 +42,7 @@ async function runVmouseAction(action) {
     if (!response.ok || !data.status) throw new Error(data.error || 'Zako operation failed')
     await refreshVmouseStatus()
   } catch (error) {
-    vmouseError.value = error.message
+    vmouseError.value = error instanceof TypeError ? '' : error.message
     await refreshVmouseStatus()
   } finally {
     vmouseBusy.value = ''
