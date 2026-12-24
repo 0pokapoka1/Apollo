@@ -54,11 +54,22 @@ if exist "%STAGING_DIR%" (
     echo ERROR: Could not clear the previous staging directory.
     exit /b 1
 )
-mkdir "%STAGING_DIR%\driver"
-if errorlevel 1 exit /b 1
-mkdir "%STAGING_DIR%\licenses\zako-virtual-mouse"
+rem Preserve the existing persistent tree first. In particular, the active
+rem rollback payload and any interrupted-update backups must survive an Apollo
+rem upgrade; only the driver source, nefcon binary, and license files are replaced.
+if exist "%DATA_ROOT%\" (
+    robocopy "%DATA_ROOT%" "%STAGING_DIR%" /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 >nul
+    if errorlevel 8 (
+        echo ERROR: Could not preserve the existing persistent Zako payload.
+        goto stage_failed
+    )
+)
+
+if not exist "%STAGING_DIR%\driver\" mkdir "%STAGING_DIR%\driver"
 if errorlevel 1 goto stage_failed
-mkdir "%STAGING_DIR%\licenses\nefcon"
+if not exist "%STAGING_DIR%\licenses\zako-virtual-mouse\" mkdir "%STAGING_DIR%\licenses\zako-virtual-mouse"
+if errorlevel 1 goto stage_failed
+if not exist "%STAGING_DIR%\licenses\nefcon\" mkdir "%STAGING_DIR%\licenses\nefcon"
 if errorlevel 1 goto stage_failed
 
 copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.inf" "%STAGING_DIR%\driver\ZakoVirtualMouse.inf" >nul
