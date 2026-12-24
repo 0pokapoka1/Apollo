@@ -138,6 +138,13 @@ namespace platf {
       should_close_on_write_error(unsigned long err) {
         return err == ERROR_DEVICE_NOT_CONNECTED || err == ERROR_GEN_FAILURE;
       }
+
+      int16_t
+      take_relative_delta(int64_t &remaining) {
+        const auto chunk = std::clamp<int64_t>(remaining, -32767, 32767);
+        remaining -= chunk;
+        return static_cast<int16_t>(chunk);
+      }
     }  // namespace detail
 
     // ========================================================================
@@ -150,13 +157,6 @@ namespace platf {
     // HidD_SetFeature() call.
     static constexpr auto FLUSH_INTERVAL = std::chrono::milliseconds(2);
 
-    namespace {
-      int16_t
-      clamp_relative_delta(int32_t delta) {
-        return static_cast<int16_t>(std::clamp(delta, -32767, 32767));
-      }
-    }  // namespace
-
     struct device_t::impl_t {
       HANDLE hDevice = INVALID_HANDLE_VALUE;
       std::atomic<bool> device_available { false };
@@ -165,8 +165,8 @@ namespace platf {
       std::mutex state_mutex;
       std::condition_variable wake_cv;
       uint8_t buttonState = 0;
-      int32_t accum_dx = 0;
-      int32_t accum_dy = 0;
+      int64_t accum_dx = 0;
+      int64_t accum_dy = 0;
       bool accum_dirty = false;
       std::atomic<bool> stop_requested { false };
 
@@ -339,11 +339,9 @@ namespace platf {
         }
 
         buttons = buttonState;
-        dx = clamp_relative_delta(accum_dx);
-        dy = clamp_relative_delta(accum_dy);
-        accum_dx = 0;
-        accum_dy = 0;
-        accum_dirty = false;
+        dx = detail::take_relative_delta(accum_dx);
+        dy = detail::take_relative_delta(accum_dy);
+        accum_dirty = accum_dx != 0 || accum_dy != 0;
         return true;
       }
 
@@ -549,7 +547,7 @@ namespace platf {
     }
 
     bool
-    device_t::move(int16_t delta_x, int16_t delta_y) {
+    device_t::move(int32_t delta_x, int32_t delta_y) {
       if (!impl || !impl->device_available.load(std::memory_order_acquire)) {
         return false;
       }
@@ -593,11 +591,10 @@ namespace platf {
         buttons = impl->buttonState;
 
         if (impl->accum_dirty) {
-          dx = clamp_relative_delta(impl->accum_dx);
-          dy = clamp_relative_delta(impl->accum_dy);
-          impl->accum_dx = 0;
-          impl->accum_dy = 0;
-          impl->accum_dirty = false;
+          dx = detail::take_relative_delta(impl->accum_dx);
+          dy = detail::take_relative_delta(impl->accum_dy);
+          impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
+          should_notify = impl->accum_dirty;
         }
       }
 
@@ -610,7 +607,18 @@ namespace platf {
       // resend, so a single dropped delta is rare. Re-queuing under the
       // state_mutex here would also race with movement that arrived between
       // the take above and the failure, producing out-of-order accumulation.
-      return impl->sendReportDirect(buttons, dx, dy, 0, 0);
+      const bool sent = impl->sendReportDirect(buttons, dx, dy, 0, 0);
+      if (should_notify) {
+        impl->wake_cv.notify_one();
+      }
+      if (!sent && should_notify) {
+        // Do not replay relative movement after a failed report.
+        std::lock_guard<std::mutex> lk(impl->state_mutex);
+        impl->accum_dx = 0;
+        impl->accum_dy = 0;
+        impl->accum_dirty = false;
+      }
+      return sent;
     }
 
     bool
