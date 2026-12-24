@@ -582,6 +582,7 @@ namespace platf {
     bool
     device_t::button(uint8_t button_mask, bool release) {
       uint8_t buttons;
+      bool should_notify = false;
       int16_t dx = 0;
       int16_t dy = 0;
 
