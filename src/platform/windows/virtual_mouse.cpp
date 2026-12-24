@@ -616,7 +616,10 @@ namespace platf {
       device_t dev;
       if (!dev.impl->open()) {
         VMOUSE_LOG(info) << "vmouse: Virtual mouse driver not available, "
-                            "falling back to SendInput"sv;
+                            "falling back to SendInput; background detection remains active"sv;
+        // Keep the flush/reconnect worker alive so a driver installed from the
+        // Web UI can be detected without requiring an Apollo restart.
+        dev.impl->start_flush_thread();
       }
       return dev;
     }
