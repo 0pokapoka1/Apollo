@@ -185,9 +185,24 @@ exit /b !UNINSTALL_RESULT!
 
 :count_vmouse_devices
 setlocal
-set "COUNT=0"
-for /f %%C in ('powershell -NoProfile -Command ^
-    "$devices = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') }; @($devices).Count"') do set "COUNT=%%C"
+set "COUNT="
+set "COUNT_FILE=%temp%\apollo-vmouse-count-%RANDOM%-%RANDOM%.tmp"
+powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $devices = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data -contains 'Root\ZakoVirtualMouse') }); [Console]::WriteLine($devices.Count); exit 0 } catch { exit 1 }" > "%COUNT_FILE%"
+if errorlevel 1 (
+    if exist "%COUNT_FILE%" del /f /q "%COUNT_FILE%" >nul 2>&1
+    endlocal
+    exit /b 1
+)
+set /p COUNT=<"%COUNT_FILE%"
+del /f /q "%COUNT_FILE%" >nul 2>&1
+if not defined COUNT (
+    endlocal
+    exit /b 1
+)
+for /f "delims=0123456789" %%A in ("%COUNT%") do (
+    endlocal
+    exit /b 1
+)
 endlocal & set "%~1=%COUNT%"
 exit /b 0
 
