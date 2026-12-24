@@ -100,14 +100,18 @@ if !PNPUTIL_REMOVED! GTR 0 (
 set "UNINSTALL_RESULT=0"
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
+    echo Keeping the driver package and payload so cleanup can be retried safely.
     set "UNINSTALL_RESULT=1"
+    goto :restart_service
 )
 
 rem Clean up driver package from DriverStore (locale-independent)
 powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing driver package: ' + $package.Name); pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); exit 1 }"
 if errorlevel 1 (
     echo ERROR: Zako driver package cleanup could not be verified.
+    echo Keeping the driver payload so cleanup can be retried safely.
     set "UNINSTALL_RESULT=1"
+    goto :restart_service
 )
 
 rem Clean up files
@@ -117,6 +121,7 @@ if exist "%DIST_DIR%" (
 
 echo Virtual Mouse driver uninstalled.
 
+:restart_service
 rem Restart Apollo service if it was running before and still exists.
 rem In the full uninstaller flow the service has already been deleted by
 rem uninstall-service.bat, so this only matters when the script is run
