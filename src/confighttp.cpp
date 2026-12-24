@@ -1375,7 +1375,13 @@ namespace confighttp {
       return false;
     }
     if (exit_code != 0) {
-      error = "Zako management script failed with exit code " + std::to_string(exit_code);
+      if (exit_code == 58) {
+        error = "An existing Zako device is active, but its previous driver payload is incomplete. Restore the old payload or uninstall the existing driver before replacing it.";
+      } else if (exit_code == 59) {
+        error = "Zako rollback was incomplete. The previous payload may be restored, but the driver state needs inspection before retrying.";
+      } else {
+        error = "Zako management script failed with exit code " + std::to_string(exit_code);
+      }
       return false;
     }
     return true;
