@@ -58,6 +58,10 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
             nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\"'
         NoSudoVDA:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
+        Pop $1
+        StrCmp $1 "0" PathCleanupDone
+        MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not fully remove its entries from the system PATH. You may need to remove stale Apollo PATH entries manually.' /SD IDOK
+        PathCleanupDone:
         MessageBox MB_YESNO|MB_ICONQUESTION \
             'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
             /SD IDNO IDNO NoDelete
