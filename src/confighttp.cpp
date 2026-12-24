@@ -42,6 +42,7 @@
 
 #ifdef _WIN32
   #include "platform/windows/utils.h"
+  #include "platform/windows/virtual_mouse.h"
 #endif
 
 using namespace std::literals;
@@ -1317,6 +1318,99 @@ namespace confighttp {
     send_response(response, output_tree);
   }
 
+
+#ifdef _WIN32
+  bool run_vmouse_script(const wchar_t *script_name, DWORD &exit_code, std::string &error) {
+    std::vector<wchar_t> module_path(32768);
+    const DWORD module_len = GetModuleFileNameW(nullptr, module_path.data(), static_cast<DWORD>(module_path.size()));
+    if (module_len == 0 || module_len >= module_path.size()) {
+      error = "Unable to resolve Apollo executable path (Win32 error " + std::to_string(GetLastError()) + ")";
+      return false;
+    }
+    fs::path install_root = fs::path(std::wstring(module_path.data(), module_len)).parent_path();
+    if (install_root.filename() == L"tools") install_root = install_root.parent_path();
+    const fs::path script = install_root / L"scripts" / L"vmouse" / script_name;
+    if (!fs::is_regular_file(script)) {
+      error = "Zako management script is missing";
+      return false;
+    }
+
+    std::vector<wchar_t> system_dir(MAX_PATH + 1);
+    const UINT system_len = GetSystemDirectoryW(system_dir.data(), static_cast<UINT>(system_dir.size()));
+    if (system_len == 0 || system_len >= system_dir.size()) {
+      error = "Unable to locate the Windows system directory";
+      return false;
+    }
+    const std::wstring cmd_exe = std::wstring(system_dir.data(), system_len) + L"\\cmd.exe";
+    std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + script.native() + L"\"\"";
+    STARTUPINFOW startup {};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process {};
+    if (!CreateProcessW(cmd_exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, script.parent_path().c_str(),
+                        &startup, &process)) {
+      error = "Unable to start Zako management script (Win32 error " + std::to_string(GetLastError()) + ")";
+      return false;
+    }
+    const DWORD wait_result = WaitForSingleObject(process.hProcess, 5 * 60 * 1000);
+    if (wait_result != WAIT_OBJECT_0) {
+      TerminateProcess(process.hProcess, ERROR_TIMEOUT);
+      WaitForSingleObject(process.hProcess, 5000);
+      error = wait_result == WAIT_TIMEOUT ? "Zako management script timed out" :
+                                           "Unable to wait for Zako management script";
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
+      return false;
+    }
+    const BOOL got_exit_code = GetExitCodeProcess(process.hProcess, &exit_code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    if (!got_exit_code) {
+      error = "Unable to read Zako management script result";
+      return false;
+    }
+    if (exit_code != 0) {
+      error = "Zako management script failed with exit code " + std::to_string(exit_code);
+      return false;
+    }
+    return true;
+  }
+
+  void getVmouseStatus(resp_https_t response, req_https_t request) {
+    if (!authenticate(response, request)) return;
+    print_req(request);
+    nlohmann::json output;
+    output["status"] = true;
+    output["enabled"] = config::input.mouse_mode == "zako";
+    output["available"] = platf::vmouse::is_driver_installed();
+    send_response(response, output);
+  }
+
+  void installVmouseDriver(resp_https_t response, req_https_t request) {
+    if (!validateContentType(response, request, "application/json") || !authenticate(response, request)) return;
+    print_req(request);
+    DWORD exit_code = 0;
+    std::string error;
+    const bool success = run_vmouse_script(L"install-vmouse.bat", exit_code, error);
+    nlohmann::json output;
+    output["status"] = success;
+    if (!success) output["error"] = error;
+    send_response(response, output);
+  }
+
+  void uninstallVmouseDriver(resp_https_t response, req_https_t request) {
+    if (!validateContentType(response, request, "application/json") || !authenticate(response, request)) return;
+    print_req(request);
+    DWORD exit_code = 0;
+    std::string error;
+    const bool success = run_vmouse_script(L"uninstall-vmouse.bat", exit_code, error);
+    nlohmann::json output;
+    output["status"] = success;
+    if (!success) output["error"] = error;
+    send_response(response, output);
+  }
+#endif
+
   /**
    * @brief Restart Apollo.
    * @param response The HTTP response object.
@@ -1543,6 +1637,11 @@ namespace confighttp {
     server.resource["^/api/config$"]["GET"] = getConfig;
     server.resource["^/api/config$"]["POST"] = saveConfig;
     server.resource["^/api/configLocale$"]["GET"] = getLocale;
+#ifdef _WIN32
+    server.resource["^/api/vmouse/status$"]["GET"] = getVmouseStatus;
+    server.resource["^/api/vmouse/install$"]["POST"] = installVmouseDriver;
+    server.resource["^/api/vmouse/uninstall$"]["POST"] = uninstallVmouseDriver;
+#endif
     server.resource["^/api/restart$"]["POST"] = restart;
     server.resource["^/api/quit$"]["POST"] = quit;
     server.resource["^/api/reset-display-device-persistence$"]["POST"] = resetDisplayDevicePersistence;

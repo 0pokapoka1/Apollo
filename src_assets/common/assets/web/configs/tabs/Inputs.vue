@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import PlatformLayout from '../../PlatformLayout.vue'
 import Checkbox from "../../Checkbox.vue";
 
@@ -9,6 +9,43 @@ const props = defineProps([
 ])
 
 const config = ref(props.config)
+const vmouseAvailable = ref(false)
+const vmouseBusy = ref('')
+const vmouseError = ref('')
+
+async function refreshVmouseStatus() {
+  try {
+    const response = await fetch('/api/vmouse/status')
+    const data = await response.json()
+    if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
+    vmouseAvailable.value = Boolean(data.available)
+  } catch (error) {
+    vmouseAvailable.value = false
+    vmouseError.value = error.message
+  }
+}
+
+async function runVmouseAction(action) {
+  vmouseBusy.value = action
+  vmouseError.value = ''
+  try {
+    const response = await fetch('/api/vmouse/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    })
+    const data = await response.json()
+    if (!response.ok || !data.status) throw new Error(data.error || 'Zako operation failed')
+    await refreshVmouseStatus()
+  } catch (error) {
+    vmouseError.value = error.message
+    await refreshVmouseStatus()
+  } finally {
+    vmouseBusy.value = ''
+  }
+}
+
+onMounted(refreshVmouseStatus)
 </script>
 
 <template>
@@ -167,6 +204,21 @@ const config = ref(props.config)
         <option value="zako">{{ $t('config.mouse_mode_zako') }}</option>
       </select>
       <div class="form-text">{{ $t('config.mouse_mode_desc') }}</div>
+      <div class="form-text mt-2">
+        {{ $t('config.mouse_mode_status') }}:
+        <strong>{{ vmouseAvailable ? $t('config.mouse_mode_connected') : $t('config.mouse_mode_not_detected') }}</strong>
+      </div>
+      <div class="d-flex gap-2 mt-2">
+        <button type="button" class="btn btn-sm btn-outline-primary"
+                :disabled="vmouseBusy !== ''" @click="runVmouseAction('install')">
+          {{ vmouseBusy === 'install' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_install') }}
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                :disabled="vmouseBusy !== ''" @click="runVmouseAction('uninstall')">
+          {{ vmouseBusy === 'uninstall' ? $t('config.mouse_mode_working') : $t('config.mouse_mode_uninstall') }}
+        </button>
+      </div>
+      <div v-if="vmouseError" class="form-text text-danger">{{ vmouseError }}</div>
     </div>
 
     <!-- High resolution scrolling support -->
