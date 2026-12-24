@@ -22,7 +22,11 @@ set "KEY_NAME=HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manage
 set "VALUE_NAME=Path"
 
 rem Get the current path
-for /f "tokens=2*" %%A in ('reg query "%KEY_NAME%" /v "%VALUE_NAME%"') do set "CURRENT_PATH=%%B"
+for /f "tokens=2*" %%A in ('reg query "%KEY_NAME%" /v "%VALUE_NAME%" 2^>nul') do set "CURRENT_PATH=%%B"
+if not defined CURRENT_PATH (
+    echo ERROR: Could not read the system PATH registry value.
+    exit /b 1
+)
 echo Current path: !CURRENT_PATH!
 
 rem Check if adding to path
@@ -43,19 +47,20 @@ if /i "%~1"=="add" (
         )
     )
 
-    rem Only update if path was changed
+    rem Only update if path was changed; preserve the actual registry write result.
     if "!NEW_PATH!" neq "!CURRENT_PATH!" (
-        rem Set the new path in the registry
         reg add "%KEY_NAME%" /v "%VALUE_NAME%" /t REG_EXPAND_SZ /d "!NEW_PATH!" /f
-        if !ERRORLEVEL!==0 (
+        set "RESULT=!ERRORLEVEL!"
+        if "!RESULT!"=="0" (
             echo Successfully added Apollo directories to PATH
         ) else (
             echo Failed to add Apollo directories to PATH
         )
     ) else (
         echo No changes needed to PATH
+        set "RESULT=0"
     )
-    exit /b !ERRORLEVEL!
+    exit /b !RESULT!
 )
 
 rem Check if removing from path
@@ -93,17 +98,18 @@ if /i "%~1"=="remove" (
 
     rem Only update if path was changed
     if "!CHANGES_MADE!"=="1" (
-        rem Set the new path in the registry
         reg add "%KEY_NAME%" /v "%VALUE_NAME%" /t REG_EXPAND_SZ /d "!CURRENT_PATH!" /f
-        if !ERRORLEVEL!==0 (
+        set "RESULT=!ERRORLEVEL!"
+        if "!RESULT!"=="0" (
             echo Successfully removed Apollo directories from PATH
         ) else (
             echo Failed to remove Apollo directories from PATH
         )
     ) else (
         echo No changes needed to PATH
+        set "RESULT=0"
     )
-    exit /b !ERRORLEVEL!
+    exit /b !RESULT!
 )
 
 echo Unknown parameter: %~1
