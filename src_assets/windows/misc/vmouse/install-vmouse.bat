@@ -119,6 +119,11 @@ rem Skip expensive PnP and DriverStore cleanup on a clean installation.
 set "VMOUSE_CLEANUP_REQUIRED=0"
 if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
 call :count_vmouse_devices EXISTING_VIRTUAL_MOUSE_DEVICES
+if errorlevel 1 (
+    echo ERROR: Could not reliably enumerate existing Zako devices; refusing installation.
+    set "INSTALL_RESULT=55"
+    goto :restart_service
+)
 if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 
 rem A live Zako device must have its previous complete payload available so
@@ -225,6 +230,11 @@ set "CLEANUP_ITERS=0"
 set "CLEANUP_MAX=20"
 set "NEFCON_REMOVE_LOG=%temp%\sunshine-vmouse-install-nefcon-remove.log"
 call :count_vmouse_devices REMAINING_BEFORE
+if errorlevel 1 (
+    echo ERROR: Could not enumerate existing Zako devices; refusing driver cleanup.
+    set "INSTALL_RESULT=55"
+    goto :restart_service
+)
 echo Found !REMAINING_BEFORE! existing Virtual Mouse device node^(s^).
 :remove_loop
 if !REMAINING_BEFORE! LEQ 0 goto after_remove_loop
@@ -237,6 +247,11 @@ set /a CLEANUP_ITERS+=1
 set "NEFCON_REMOVE_RC=!ERRORLEVEL!"
 for %%I in ("%NEFCON_REMOVE_LOG%") do if %%~zI GTR 0 type "%NEFCON_REMOVE_LOG%"
 call :count_vmouse_devices REMAINING_AFTER
+if errorlevel 1 (
+    echo ERROR: Could not verify Zako device removal; refusing DriverStore cleanup.
+    set "INSTALL_RESULT=55"
+    goto :restart_service
+)
 if !REMAINING_AFTER! LSS !REMAINING_BEFORE! (
     set /a REMOVED_NOW=REMAINING_BEFORE-REMAINING_AFTER
     set /a CLEANUP_COUNT+=REMOVED_NOW
@@ -262,6 +277,11 @@ for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
 )
 call :wait_for_vmouse_removal 20
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
+if errorlevel 1 (
+    echo ERROR: Could not verify remaining Zako devices; refusing DriverStore cleanup.
+    set "INSTALL_RESULT=55"
+    goto :restart_service
+)
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain; refusing to remove the existing driver package.
     set "INSTALL_RESULT=55"
@@ -358,6 +378,10 @@ if "!INSTALL_RESULT!"=="0" (
     )
     call :wait_for_vmouse_removal 20
     call :count_vmouse_devices ROLLBACK_REMAINING_DEVICES
+    if errorlevel 1 (
+        echo WARN: Could not verify rollback device removal; leaving DriverStore packages untouched.
+        set "ROLLBACK_REMAINING_DEVICES=-1"
+    )
     set "ROLLBACK_PACKAGE_CLEAN=0"
     if "!ROLLBACK_REMAINING_DEVICES!"=="0" (
         rem The old package was already cleared before replacement. Remove the
@@ -462,6 +486,10 @@ setlocal enabledelayedexpansion
 set "MAX_POLLS=%~1"
 for /l %%P in (1,1,!MAX_POLLS!) do (
     call :count_vmouse_devices REMAINING_VIRTUAL_MOUSE_DEVICES
+    if errorlevel 1 (
+        endlocal
+        exit /b 1
+    )
     if !REMAINING_VIRTUAL_MOUSE_DEVICES! LEQ 0 goto :vmouse_removed
     powershell -NoProfile -Command "Start-Sleep -Milliseconds 250"
 )
