@@ -101,9 +101,12 @@ namespace {
 
   bool
   is_vmouse_device(const HIDD_ATTRIBUTES &attrs, const HIDP_CAPS &caps) {
+    // HidD_SetFeature requires the buffer length to match the collection's
+    // FeatureReportByteLength. We send a fixed-size report, so reject larger
+    // reports rather than accepting a device that will fail every write.
     return attrs.VendorID == VMOUSE_VID &&
            attrs.ProductID == VMOUSE_PID &&
-           caps.FeatureReportByteLength >= VMOUSE_OUTPUT_REPORT_SIZE;
+           caps.FeatureReportByteLength == VMOUSE_OUTPUT_REPORT_SIZE;
   }
 }  // namespace
 
