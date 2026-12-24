@@ -193,7 +193,9 @@ for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
 call :wait_for_vmouse_removal 20
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
-    echo WARN: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
+    echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain; refusing to remove the existing driver package.
+    set "INSTALL_RESULT=55"
+    goto :restart_service
 ) else (
     echo All existing device nodes removed.
 )
@@ -261,6 +263,7 @@ if "!INSTALL_RESULT!"=="0" (
     )
 )
 
+:restart_service
 rem ============================================================================
 rem  Restart Apollo service if it was running before
 rem ============================================================================
