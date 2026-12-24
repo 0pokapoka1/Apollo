@@ -77,8 +77,13 @@ namespace {
     if (!wstr) return "";
     int len = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
     if (len <= 0) return "";
-    std::string result(len - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wstr, -1, result.data(), len, nullptr, nullptr);
+    // WideCharToMultiByte writes the terminating NUL when cchWideChar is -1.
+    // Allocate the full reported size, then omit that terminator from the result.
+    std::string result(static_cast<size_t>(len), '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, wstr, -1, result.data(), len, nullptr, nullptr) <= 0) {
+      return {};
+    }
+    result.resize(static_cast<size_t>(len - 1));
     return result;
   }
 
