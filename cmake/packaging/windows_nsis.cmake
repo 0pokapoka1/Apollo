@@ -14,7 +14,7 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog 'icacls \\\"$INSTDIR\\\" /reset'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" add'
         Pop $1
-        StrCmp $1 "0" PathAddDone
+        StrCmp $1 \"0\" PathAddDone
         MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not add its directories to the system PATH. The application can still run, but some integrations may need manual PATH setup.' /SD IDOK
         PathAddDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\install.bat\\\"'
@@ -30,14 +30,14 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
         Pop $1
-        StrCmp $1 "0" ApolloServiceInstalled
+        StrCmp $1 \"0\" ApolloServiceInstalled
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not install and start its Windows service. The installation will stop rather than leave a partially configured host.' 
         Abort
         ApolloServiceInstalled:
-        IfFileExists "$INSTDIR\\scripts\\autostart-service.bat" 0 NoAutoStart
+        IfFileExists \"$INSTDIR\\scripts\\autostart-service.bat\" 0 NoAutoStart
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
         Pop $1
-        StrCmp $1 "0" AutoStartConfigured
+        StrCmp $1 \"0\" AutoStartConfigured
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not enable or start its automatic service startup option. The installation will stop rather than report a configuration that was not applied.'
         Abort
         AutoStartConfigured:
@@ -52,7 +52,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         Pop $1
-        StrCmp $1 "0" ApolloServiceRemoved
+        StrCmp $1 \"0\" ApolloServiceRemoved
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not safely stop and remove its Windows service. The uninstallation will stop here so Windows does not retain a service pointing to files that are about to be deleted. Resolve the service issue and retry.' /SD IDOK
         Abort
         ApolloServiceRemoved:
@@ -80,7 +80,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         NoSudoVDA:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
         Pop $1
-        StrCmp $1 "0" PathCleanupDone
+        StrCmp $1 \"0\" PathCleanupDone
         MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not fully remove its entries from the system PATH. You may need to remove stale Apollo PATH entries manually.' /SD IDOK
         PathCleanupDone:
         MessageBox MB_YESNO|MB_ICONQUESTION \
