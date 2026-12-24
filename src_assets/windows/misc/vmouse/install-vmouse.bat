@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal DisableDelayedExpansion
 set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%SystemRoot%\System32\WindowsPowerShell\v1.0"
 set "PATHEXT=.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC"
 chcp 65001 >nul
@@ -16,7 +16,7 @@ set "DRIVER_DIR=%PAYLOAD_ROOT%\driver"
 if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
     rem Development/source-tree fallback; packaged installs stage this under ProgramData.
     set "DRIVER_DIR=%~dp0driver"
-    if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
+    if not exist "%~dp0driver\ZakoVirtualMouse.inf" set "DRIVER_DIR=%~dp0"
 )
 
 rem Get sunshine root directory
@@ -57,6 +57,10 @@ if not exist "%NEFCON%" (
     exit /b 1
 )
 
+rem Enable delayed expansion only after resolving paths, so literal ! characters
+rem in the Apollo install directory are preserved during path discovery.
+setlocal EnableDelayedExpansion
+
 rem ----------------------------------------------------------------------------
 rem  Zako Virtual Mouse v1.3.2 requires Windows 11 build 22000 or newer.
 rem  Check this before stopping services or removing an existing driver.
@@ -77,8 +81,8 @@ if %WINDOWS_BUILD% LSS 22000 (
 rem Verify the complete signed driver payload before touching any
 rem previously installed device or package.
 for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
-    if not exist "%DRIVER_DIR%\%%F" (
-        echo ERROR: Required driver payload file is missing: %DRIVER_DIR%\%%F
+    if not exist "!DRIVER_DIR!\%%F" (
+        echo ERROR: Required driver payload file is missing: !DRIVER_DIR!\%%F
         exit /b 53
     )
 )
@@ -89,12 +93,12 @@ rem  contains the literal "$UMDFVERSION$" placeholder). WUDF coinstaller will
 rem  fail with error 87 (ERROR_INVALID_PARAMETER) at DIF_INSTALLDEVICE in that
 rem  case, leaving an orphan ROOT\HIDCLASS node and a broken DriverStore entry.
 rem ----------------------------------------------------------------------------
-findstr /C:"$UMDFVERSION$" "%DRIVER_DIR%\ZakoVirtualMouse.inf" >nul 2>&1
+findstr /C:"$UMDFVERSION$" "!DRIVER_DIR!\ZakoVirtualMouse.inf" >nul 2>&1
 if not errorlevel 1 (
     echo ERROR: Bundled ZakoVirtualMouse.inf is not stamped ^(UmdfLibraryVersion=$UMDFVERSION$^).
     echo        This package will fail to install with error 87.
     echo        Rebuild the driver via stampinf or replace with a stamped package.
-    echo        Source: %DRIVER_DIR%\ZakoVirtualMouse.inf
+    echo        Source: !DRIVER_DIR!\ZakoVirtualMouse.inf
     exit /b 87
 )
 
@@ -105,10 +109,10 @@ rem  Root\ZakoVirtualMouse device, status OK, and its DEVPKEY_Device_DriverVersi
 rem  equal to the DriverVer of the bundled INF (installer-ms-inf-driverver-20261109,
 rem  installer-ms-devpkey-driverversion-20261109). Exit 2 = same, skip.
 rem ----------------------------------------------------------------------------
-set "VMOUSE_BUNDLED_INF=%DRIVER_DIR%\ZakoVirtualMouse.inf"
-set "VMOUSE_DIST_INF=%DIST_DIR%\ZakoVirtualMouse.inf"
-set "VMOUSE_DIST_DIR=%DIST_DIR%"
-set "VMOUSE_BUNDLED_DIR=%DRIVER_DIR%"
+set "VMOUSE_BUNDLED_INF=!DRIVER_DIR!\ZakoVirtualMouse.inf"
+set "VMOUSE_DIST_INF=!DIST_DIR!\ZakoVirtualMouse.inf"
+set "VMOUSE_DIST_DIR=!DIST_DIR!"
+set "VMOUSE_BUNDLED_DIR=!DRIVER_DIR!"
 powershell -NoProfile -Command "try { foreach ($f in @('ZakoVirtualMouse.inf','ZakoVirtualMouse.cat','ZakoVirtualMouse.cer','ZakoVirtualMouse.dll')) { $old = Join-Path $env:VMOUSE_DIST_DIR $f; $new = Join-Path $env:VMOUSE_BUNDLED_DIR $f; if (-not (Test-Path -LiteralPath $old) -or -not (Test-Path -LiteralPath $new)) { exit 1 }; if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $new -Algorithm SHA256).Hash) { exit 1 } }; $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; Write-Output ('Installed Virtual Mouse driver ' + $have + ', bundled ' + $want); if ([version]$have -eq $want) { exit 2 } else { exit 1 } } catch { exit 1 }"
 if %ERRORLEVEL% EQU 2 (
     echo The bundled Virtual Mouse driver version is already active; skipping the reinstall.
@@ -117,7 +121,7 @@ if %ERRORLEVEL% EQU 2 (
 
 rem Skip expensive PnP and DriverStore cleanup on a clean installation.
 set "VMOUSE_CLEANUP_REQUIRED=0"
-if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
+if exist "!DIST_DIR!\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
 call :count_vmouse_devices EXISTING_VIRTUAL_MOUSE_DEVICES
 if errorlevel 1 (
     echo ERROR: Could not reliably enumerate existing Zako devices; refusing installation.
@@ -130,10 +134,10 @@ rem A live Zako device must have its previous complete payload available so
 rem a failed replacement can restore the exact prior INF and signed files.
 if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 (
     for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
-        if not exist "%DIST_DIR%\%%F" (
+        if not exist "!DIST_DIR!\%%F" (
             echo ERROR: An existing Zako device is active, but its previous payload is incomplete.
             echo        Refusing replacement because a safe rollback cannot be guaranteed.
-            echo        Missing: %DIST_DIR%\%%F
+            echo        Missing: !DIST_DIR!\%%F
             exit /b 58
         )
     )
@@ -141,45 +145,45 @@ if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 (
 
 rem Stage and verify the complete new payload before replacing the active copy.
 rem Keep a backup until driver installation and device verification succeed.
-if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
-if exist "%STAGING_DIR%" (
+if exist "!STAGING_DIR!" rmdir /s /q "!STAGING_DIR!"
+if exist "!STAGING_DIR!" (
     echo ERROR: Could not clear an incomplete staging directory:
-    echo        %STAGING_DIR%
+    echo        !STAGING_DIR!
     echo        Refusing to reuse an uncertain staging folder.
     exit /b 54
 )
-mkdir "%STAGING_DIR%"
+mkdir "!STAGING_DIR!"
 if errorlevel 1 (
-    echo ERROR: Could not create driver staging directory: %STAGING_DIR%
+    echo ERROR: Could not create driver staging directory: !STAGING_DIR!
     exit /b 54
 )
-copy /Y "%DRIVER_DIR%\*.*" "%STAGING_DIR%" >nul
+copy /Y "!DRIVER_DIR!\*.*" "!STAGING_DIR!" >nul
 if errorlevel 1 (
     echo ERROR: Could not copy the complete driver payload to staging.
-    rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+    rmdir /s /q "!STAGING_DIR!" >nul 2>&1
     exit /b 54
 )
 for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
-    if not exist "%STAGING_DIR%\%%F" (
-        echo ERROR: Staged driver payload is incomplete: %STAGING_DIR%\%%F
-        rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+    if not exist "!STAGING_DIR!\%%F" (
+        echo ERROR: Staged driver payload is incomplete: !STAGING_DIR!\%%F
+        rmdir /s /q "!STAGING_DIR!" >nul 2>&1
         exit /b 54
     )
 )
-if exist "%DIST_DIR%" (
-    move "%DIST_DIR%" "%BACKUP_DIR%" >nul
+if exist "!DIST_DIR!" (
+    move "!DIST_DIR!" "!BACKUP_DIR!" >nul
     if errorlevel 1 (
         echo ERROR: Could not preserve the existing driver payload.
-        rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+        rmdir /s /q "!STAGING_DIR!" >nul 2>&1
         exit /b 54
     )
     set "HAD_OLD_PAYLOAD=1"
 )
-move "%STAGING_DIR%" "%DIST_DIR%" >nul
+move "!STAGING_DIR!" "!DIST_DIR!" >nul
 if errorlevel 1 (
     echo ERROR: Could not activate the staged driver payload.
-    if "!HAD_OLD_PAYLOAD!"=="1" move "%BACKUP_DIR%" "%DIST_DIR%" >nul
-    rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+    if "!HAD_OLD_PAYLOAD!"=="1" move "!BACKUP_DIR!" "!DIST_DIR!" >nul
+    rmdir /s /q "!STAGING_DIR!" >nul 2>&1
     exit /b 54
 )
 
@@ -228,7 +232,7 @@ rem print a delete error yet still return success.
 set "CLEANUP_COUNT=0"
 set "CLEANUP_ITERS=0"
 set "CLEANUP_MAX=20"
-set "NEFCON_REMOVE_LOG=%temp%\sunshine-vmouse-install-nefcon-remove.log"
+set "NEFCON_REMOVE_LOG=!temp!\sunshine-vmouse-install-nefcon-remove.log"
 call :count_vmouse_devices REMAINING_BEFORE
 if errorlevel 1 (
     echo ERROR: Could not enumerate existing Zako devices; refusing driver cleanup.
@@ -249,9 +253,9 @@ if !CLEANUP_ITERS! GEQ !CLEANUP_MAX! (
     goto after_remove_loop
 )
 set /a CLEANUP_ITERS+=1
-"%NEFCON%" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da > "%NEFCON_REMOVE_LOG%" 2>&1
+"!NEFCON!" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da > "!NEFCON_REMOVE_LOG!" 2>&1
 set "NEFCON_REMOVE_RC=!ERRORLEVEL!"
-for %%I in ("%NEFCON_REMOVE_LOG%") do if %%~zI GTR 0 type "%NEFCON_REMOVE_LOG%"
+for %%I in ("!NEFCON_REMOVE_LOG!") do if %%~zI GTR 0 type "!NEFCON_REMOVE_LOG!"
 call :count_vmouse_devices REMAINING_AFTER
 if errorlevel 1 (
     echo ERROR: Could not verify Zako device removal; refusing DriverStore cleanup.
@@ -272,7 +276,7 @@ if !NEFCON_REMOVE_RC! GEQ 1 (
 )
 set "REMAINING_BEFORE=!REMAINING_AFTER!"
 :after_remove_loop
-if exist "%NEFCON_REMOVE_LOG%" del /f /q "%NEFCON_REMOVE_LOG%" >nul 2>&1
+if exist "!NEFCON_REMOVE_LOG!" del /f /q "!NEFCON_REMOVE_LOG!" >nul 2>&1
 echo Removed !CLEANUP_COUNT! device node(s) via nefcon.
 
 rem Fallback: use pnputil to remove any remaining device instances
@@ -300,7 +304,7 @@ if !REMAINING_AFTER_PNPUTIL! GTR 0 (
 rem Uninstall previous driver. From here onward the old DriverStore
 rem package may be partially removed, so rollback must wait for verified cleanup.
 set "ROLLBACK_PACKAGE_CLEAN=0"
-"%NEFCON%" --uninstall-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
+"!NEFCON!" --uninstall-driver --inf-path "!DIST_DIR!\ZakoVirtualMouse.inf"
 if not errorlevel 1 (
     echo Successfully uninstalled previous driver
 ) else (
@@ -325,17 +329,17 @@ rem ============================================================================
 
 :after_existing_vmouse_cleanup
 rem Install certificate to Trusted Root and Trusted Publisher stores
-set "CERTIFICATE=%DIST_DIR%\ZakoVirtualMouse.cer"
+set "CERTIFICATE=!DIST_DIR!\ZakoVirtualMouse.cer"
 set "INSTALL_RESULT=0"
-if exist "%CERTIFICATE%" (
+if exist "!CERTIFICATE!" (
     echo Installing driver certificate...
-    certutil -addstore -f root "%CERTIFICATE%"
+    certutil -addstore -f root "!CERTIFICATE!"
     if errorlevel 1 (
         echo ERROR: Could not add the Zako certificate to Trusted Root.
         set "INSTALL_RESULT=53"
         goto :restart_service
     )
-    certutil -addstore -f TrustedPublisher "%CERTIFICATE%"
+    certutil -addstore -f TrustedPublisher "!CERTIFICATE!"
     if errorlevel 1 (
         echo ERROR: Could not add the Zako certificate to Trusted Publishers.
         set "INSTALL_RESULT=53"
@@ -349,12 +353,12 @@ if exist "%CERTIFICATE%" (
 
 rem Create device node and install driver
 echo Installing Virtual Mouse driver...
-"%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
-"%NEFCON%" --install-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
+"!NEFCON!" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
+"!NEFCON!" --install-driver --inf-path "!DIST_DIR!\ZakoVirtualMouse.inf"
 set "INSTALL_RESULT=!ERRORLEVEL!"
 if not "!INSTALL_RESULT!"=="0" (
     echo nefcon install failed with error !INSTALL_RESULT!, trying pnputil fallback...
-    pnputil /add-driver "%DIST_DIR%\ZakoVirtualMouse.inf" /install
+    pnputil /add-driver "!DIST_DIR!\ZakoVirtualMouse.inf" /install
     set "INSTALL_RESULT=!ERRORLEVEL!"
 )
 
@@ -373,10 +377,10 @@ if "!INSTALL_RESULT!"=="0" (
 if "!INSTALL_RESULT!"=="0" (
     echo Virtual Mouse driver installation completed and verified successfully!
     if "!HAD_OLD_PAYLOAD!"=="1" (
-        rmdir /s /q "%BACKUP_DIR%"
-        if exist "%BACKUP_DIR%" (
+        rmdir /s /q "!BACKUP_DIR!"
+        if exist "!BACKUP_DIR!" (
             echo WARN: The previous driver payload backup could not be removed:
-            echo       %BACKUP_DIR%
+            echo       !BACKUP_DIR!
             echo       Inspect it before the next driver update.
         )
     )
@@ -385,7 +389,7 @@ if "!INSTALL_RESULT!"=="0" (
     echo Recent SetupAPI lines for ZakoVirtualMouse:
     powershell -NoProfile -Command "Select-String -Path ($env:SystemRoot + '\INF\setupapi.dev.log') -Pattern 'ZakoVirtualMouse','Root\\ZakoVirtualMouse','ROOT\\HIDCLASS' -CaseSensitive:$false -ErrorAction SilentlyContinue | Select-Object -Last 100 | ForEach-Object { $_.Line }"
     echo Rolling back: removing device node...
-    "%NEFCON%" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
+    "!NEFCON!" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
     for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
         "Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') } | ForEach-Object { $_.InstanceId }"') do (
         echo Removing rollback device: %%d
@@ -439,16 +443,16 @@ exit /b !INSTALL_RESULT!
 set "RESTORE_RESULT=0"
 if "!HAD_OLD_PAYLOAD!"=="1" (
     echo Restoring the previous Virtual Mouse payload...
-    if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
-    if exist "%DIST_DIR%" (
+    if exist "!DIST_DIR!" rmdir /s /q "!DIST_DIR!"
+    if exist "!DIST_DIR!" (
         echo ERROR: Could not remove the failed replacement payload.
-        echo        The previous payload backup remains at: %BACKUP_DIR%
+        echo        The previous payload backup remains at: !BACKUP_DIR!
         set "RESTORE_RESULT=1"
     ) else (
-        move "%BACKUP_DIR%" "%DIST_DIR%" >nul
+        move "!BACKUP_DIR!" "!DIST_DIR!" >nul
         if errorlevel 1 (
             echo ERROR: Could not restore the previous payload.
-            echo        The backup remains at: %BACKUP_DIR%
+            echo        The backup remains at: !BACKUP_DIR!
             set "RESTORE_RESULT=1"
         ) else (
             echo Previous Virtual Mouse payload restored.
@@ -476,15 +480,15 @@ if not "!ROLLBACK_PACKAGE_CLEAN!"=="1" (
 rem The previous device node and DriverStore package may have been removed
 rem before the replacement failed. Recreate the old device node from the
 rem restored payload, then verify its original DriverVer and healthy PnP state.
-set "VMOUSE_ROLLBACK_INF=%DIST_DIR%\ZakoVirtualMouse.inf"
+set "VMOUSE_ROLLBACK_INF=!DIST_DIR!\ZakoVirtualMouse.inf"
 echo Restoring the previously installed Zako driver...
-"%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da --no-duplicates
-"%NEFCON%" --install-driver --inf-path "%VMOUSE_ROLLBACK_INF%"
+"!NEFCON!" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da --no-duplicates
+"!NEFCON!" --install-driver --inf-path "!VMOUSE_ROLLBACK_INF!"
 set "ROLLBACK_DRIVER_RC=!ERRORLEVEL!"
 powershell -NoProfile -Command "try { $l = Select-String -LiteralPath $env:VMOUSE_ROLLBACK_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse') }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; if ([version]$have -ne $want) { exit 1 }; exit 0 } catch { exit 1 }"
 if errorlevel 1 (
     echo ERROR: Previous driver rollback could not be verified. nefcon exit code: !ROLLBACK_DRIVER_RC!.
-    echo        The old payload remains restored at: %DIST_DIR%
+    echo        The old payload remains restored at: !DIST_DIR!
     set "ROLLBACK_DRIVER_RESULT=1"
 ) else (
     echo Previous Zako driver and device restored and verified.
@@ -495,15 +499,15 @@ exit /b !ROLLBACK_DRIVER_RESULT!
 :count_vmouse_devices
 setlocal
 set "COUNT="
-set "COUNT_FILE=%temp%\apollo-vmouse-count-%RANDOM%-%RANDOM%.tmp"
-powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $devices = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data -contains 'Root\ZakoVirtualMouse') }); [Console]::WriteLine($devices.Count); exit 0 } catch { exit 1 }" > "%COUNT_FILE%"
+set "COUNT_FILE=!temp!\apollo-vmouse-count-%RANDOM%-%RANDOM%.tmp"
+powershell -NoProfile -Command "try { $ErrorActionPreference = 'Stop'; $devices = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -like 'ROOT\HIDCLASS\*' -and ((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction Stop).Data -contains 'Root\ZakoVirtualMouse') }); [Console]::WriteLine($devices.Count); exit 0 } catch { exit 1 }" > "!COUNT_FILE!"
 if errorlevel 1 (
-    if exist "%COUNT_FILE%" del /f /q "%COUNT_FILE%" >nul 2>&1
+    if exist "!COUNT_FILE!" del /f /q "!COUNT_FILE!" >nul 2>&1
     endlocal
     exit /b 1
 )
-set /p COUNT=<"%COUNT_FILE%"
-del /f /q "%COUNT_FILE%" >nul 2>&1
+set /p COUNT=<"!COUNT_FILE!"
+del /f /q "!COUNT_FILE!" >nul 2>&1
 if not defined COUNT (
     endlocal
     exit /b 1
