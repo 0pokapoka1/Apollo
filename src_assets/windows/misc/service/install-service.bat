@@ -10,7 +10,7 @@ set "SERVICE_START_TYPE=demand"
 setlocal EnableDelayedExpansion
 
 if not exist "!SERVICE_BIN!" (
-    echo ERROR: Apollo service executable is missing: %SERVICE_BIN%
+    echo ERROR: Apollo service executable is missing: !SERVICE_BIN!
     exit /b 1
 )
 
