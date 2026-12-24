@@ -561,7 +561,11 @@ namespace platf {
           // other errors, wait for the normal throttled recovery path.
           if (detail::should_attempt_immediate_reopen(err) && open()) {
             VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (immediate)"sv;
-            if (HidD_SetFeature(
+            // open() allocates a fresh, zeroed buffer. Rebuild the original
+            // report before retrying; otherwise the retry would send an
+            // all-zero report and incorrectly report success.
+            if (detail::populate_feature_report_buffer(report, feature_report_buffer) &&
+                HidD_SetFeature(
                   hDevice,
                   static_cast<PVOID>(feature_report_buffer.data()),
                   static_cast<ULONG>(feature_report_buffer.size()))) {
