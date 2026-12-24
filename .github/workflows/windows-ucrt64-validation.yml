@@ -60,11 +60,20 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-nsis
             mingw-w64-ucrt-x86_64-onevpl
-            mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-nlohmann_json
+
+      # Apollo's current crypto.cpp uses the public ASN.1 string layout
+      # available in OpenSSL 3.x. MSYS2 moved UCRT64 to OpenSSL 4.1, which
+      # makes that unchanged source incompatible; pin the last 3.6.x package.
+      - name: Pin OpenSSL to Apollo-compatible 3.6.5
+        run: |
+          pacman -U --noconfirm https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst
+          pacman -Q mingw-w64-ucrt-x86_64-openssl
+          openssl version
+          pkg-config --modversion openssl
 
       - name: Verify toolchain
         run: |
