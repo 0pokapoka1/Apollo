@@ -560,6 +560,14 @@ namespace platf {
       bool should_notify = false;
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
+        // Recheck after acquiring the lock. A disconnect may have happened
+        // after the fast-path check above but before this critical section.
+        // In that case, let the caller use SendInput instead of queueing
+        // movement that could be replayed after the HID device reconnects.
+        if (!impl->device_available.load(std::memory_order_acquire)) {
+          return false;
+        }
+
         should_notify = !impl->accum_dirty;
         impl->accum_dx += delta_x;
         impl->accum_dy += delta_y;
