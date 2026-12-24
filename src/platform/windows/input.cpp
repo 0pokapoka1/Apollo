@@ -620,16 +620,25 @@ namespace platf {
 
   void scroll(input_t &input, int distance) {
     auto &raw = *(input_raw_t *) input.get();
+    int fallback_distance = distance;
     if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
       raw.vmouse_vscroll_accum += distance;
+      bool sendinput_fallback = false;
       while (raw.vmouse_vscroll_accum <= -WHEEL_DELTA || raw.vmouse_vscroll_accum >= WHEEL_DELTA) {
         const auto notches = static_cast<int8_t>(std::clamp(raw.vmouse_vscroll_accum / WHEEL_DELTA, -127, 127));
-        if (!raw.vmouse_dev->scroll(notches)) { raw.vmouse_vscroll_accum = 0; break; }
+        if (!raw.vmouse_dev->scroll(notches)) {
+          fallback_distance = raw.vmouse_vscroll_accum;
+          raw.vmouse_vscroll_accum = 0;
+          sendinput_fallback = true;
+          break;
+        }
         raw.vmouse_vscroll_accum -= static_cast<int>(notches) * WHEEL_DELTA;
       }
-      return;
+      if (!sendinput_fallback) return;
+    } else {
+      fallback_distance += raw.vmouse_vscroll_accum;
+      raw.vmouse_vscroll_accum = 0;
     }
-    raw.vmouse_vscroll_accum = 0;
 
     INPUT i {};
 
@@ -637,23 +646,32 @@ namespace platf {
     auto &mi = i.mi;
 
     mi.dwFlags = MOUSEEVENTF_WHEEL;
-    mi.mouseData = distance;
+    mi.mouseData = fallback_distance;
 
     send_input(i);
   }
 
   void hscroll(input_t &input, int distance) {
     auto &raw = *(input_raw_t *) input.get();
+    int fallback_distance = distance;
     if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
       raw.vmouse_hscroll_accum += distance;
+      bool sendinput_fallback = false;
       while (raw.vmouse_hscroll_accum <= -WHEEL_DELTA || raw.vmouse_hscroll_accum >= WHEEL_DELTA) {
         const auto notches = static_cast<int8_t>(std::clamp(raw.vmouse_hscroll_accum / WHEEL_DELTA, -127, 127));
-        if (!raw.vmouse_dev->hscroll(notches)) { raw.vmouse_hscroll_accum = 0; break; }
+        if (!raw.vmouse_dev->hscroll(notches)) {
+          fallback_distance = raw.vmouse_hscroll_accum;
+          raw.vmouse_hscroll_accum = 0;
+          sendinput_fallback = true;
+          break;
+        }
         raw.vmouse_hscroll_accum -= static_cast<int>(notches) * WHEEL_DELTA;
       }
-      return;
+      if (!sendinput_fallback) return;
+    } else {
+      fallback_distance += raw.vmouse_hscroll_accum;
+      raw.vmouse_hscroll_accum = 0;
     }
-    raw.vmouse_hscroll_accum = 0;
 
     INPUT i {};
 
@@ -661,7 +679,7 @@ namespace platf {
     auto &mi = i.mi;
 
     mi.dwFlags = MOUSEEVENTF_HWHEEL;
-    mi.mouseData = distance;
+    mi.mouseData = fallback_distance;
 
     send_input(i);
   }
