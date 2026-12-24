@@ -38,9 +38,9 @@ sc qc "%SERVICE_NAME%" >nul 2>&1
 if not errorlevel 1 (
     call :stop_service "%SERVICE_NAME%"
     if errorlevel 1 exit /b 1
-    sc config "%SERVICE_NAME%" binPath= "\"%SERVICE_BIN%\"" start= %SERVICE_START_TYPE%
+    sc config "%SERVICE_NAME%" binPath= "\"!SERVICE_BIN!\"" start= %SERVICE_START_TYPE%
 ) else (
-    sc create "%SERVICE_NAME%" binPath= "\"%SERVICE_BIN%\"" start= %SERVICE_START_TYPE% DisplayName= "Apollo Service"
+    sc create "%SERVICE_NAME%" binPath= "\"!SERVICE_BIN!\"" start= %SERVICE_START_TYPE% DisplayName= "Apollo Service"
 )
 if errorlevel 1 (
     echo ERROR: Could not create or configure %SERVICE_NAME%.
