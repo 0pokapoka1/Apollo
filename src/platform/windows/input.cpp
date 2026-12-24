@@ -449,9 +449,11 @@ namespace platf {
 
     vigem_t *vigem;
     std::unique_ptr<vmouse::device_t> vmouse_dev;
-    // Track buttons pressed through SendInput when Zako was unavailable.
-    // Their release must also reach SendInput even if Zako recovers first.
+    // Track which button-down events were delivered through each backend.
+    // A release must go to the same backend(s) as its matching press; sending
+    // an unmatched SendInput release can interfere with a physical mouse press.
     uint8_t vmouse_fallback_buttons = 0;
+    uint8_t vmouse_zako_buttons = 0;
     int vmouse_vscroll_accum = 0;
     int vmouse_hscroll_accum = 0;
 
@@ -582,10 +584,6 @@ namespace platf {
 
   void button_mouse(input_t &input, int button, bool release) {
     auto &raw = *(input_raw_t *) input.get();
-    // Keep the virtual device's button state synchronized even while the
-    // HID device is temporarily unavailable. The call will update its local
-    // state, attempt a reconnect, and return false so SendInput can handle
-    // this event if the HID write is not possible.
     if (raw.vmouse_dev) {
       uint8_t mask = 0;
       switch (button) {
@@ -595,24 +593,39 @@ namespace platf {
         case 4: mask = vmouse::BTN_SIDE; break;
         default: mask = vmouse::BTN_EXTRA; break;
       }
+
       const bool fallback_was_pressed = (raw.vmouse_fallback_buttons & mask) != 0;
+      const bool zako_was_pressed = (raw.vmouse_zako_buttons & mask) != 0;
       const bool sent = raw.vmouse_dev->button(mask, release);
+
       if (release) {
         if (fallback_was_pressed) {
-          // A matching press was injected through SendInput. Release it there
-          // as well, even if the HID device has recovered in the meantime.
           raw.vmouse_fallback_buttons = vmouse::detail::apply_button_transition(
             raw.vmouse_fallback_buttons, mask, true);
-        } else if (sent) {
+        }
+        if (zako_was_pressed) {
+          raw.vmouse_zako_buttons = vmouse::detail::apply_button_transition(
+            raw.vmouse_zako_buttons, mask, true);
+        }
+
+        // Release every backend that received the matching press. In
+        // particular, do not send a synthetic SendInput-up for a press that
+        // was delivered only through Zako if its release report now fails.
+        if (fallback_was_pressed) {
+          // A matching press was injected through SendInput. Release it there
+          // as well, even if Zako has recovered in the meantime.
+        } else if (zako_was_pressed || sent) {
           return;
         }
       } else {
-        if (!sent) {
-          raw.vmouse_fallback_buttons = vmouse::detail::apply_button_transition(
-            raw.vmouse_fallback_buttons, mask, false);
-        } else {
+        if (sent) {
+          raw.vmouse_zako_buttons = vmouse::detail::apply_button_transition(
+            raw.vmouse_zako_buttons, mask, false);
           return;
         }
+
+        raw.vmouse_fallback_buttons = vmouse::detail::apply_button_transition(
+          raw.vmouse_fallback_buttons, mask, false);
       }
     }
 
