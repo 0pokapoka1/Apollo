@@ -28,7 +28,7 @@ echo Stopping Apollo service...
 set "SERVICE_WAS_RUNNING=0"
 sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
-    rem Service exists; check if it's running
+    rem Service exists; stop it if it is not already stopped.
     sc query ApolloService | find /I "STOPPED" >nul 2>&1
     if errorlevel 1 (
         set "SERVICE_WAS_RUNNING=1"
