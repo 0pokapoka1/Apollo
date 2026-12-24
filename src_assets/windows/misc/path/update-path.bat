@@ -37,13 +37,21 @@ if /i "%~1"=="add" (
     for /L %%i in (0,1,1) do (
         set "DIR_TO_ADD=!PATHS_TO_MANAGE[%%i]!"
 
-        rem Check if path already contains this directory
-        echo "!CURRENT_PATH!" | findstr /i /c:"!DIR_TO_ADD!" > nul
-        if !ERRORLEVEL!==0 (
+        rem Compare complete PATH entries, not substrings such as Apollo2.
+        set "FOUND=0"
+        for %%p in ("!CURRENT_PATH:;=" "!") do (
+            set "PART=%%~p"
+            if /i "!PART!"=="!DIR_TO_ADD!" set "FOUND=1"
+        )
+        if "!FOUND!"=="1" (
             echo !DIR_TO_ADD! already in path
         ) else (
             echo Adding to path: !DIR_TO_ADD!
-            set "NEW_PATH=!NEW_PATH!;!DIR_TO_ADD!"
+            if defined NEW_PATH (
+                set "NEW_PATH=!NEW_PATH!;!DIR_TO_ADD!"
+            ) else (
+                set "NEW_PATH=!DIR_TO_ADD!"
+            )
         )
     )
 
@@ -71,24 +79,23 @@ if /i "%~1"=="remove" (
     for /L %%i in (0,1,1) do (
         set "DIR_TO_REMOVE=!PATHS_TO_MANAGE[%%i]!"
 
-        rem Check if path contains this directory
-        echo "!CURRENT_PATH!" | findstr /i /c:"!DIR_TO_REMOVE!" > nul
-        if !ERRORLEVEL!==0 (
-            echo Removing from path: !DIR_TO_REMOVE!
-
-            rem Build a new path by parsing and filtering the current path
-            set "NEW_PATH="
-            for %%p in ("!CURRENT_PATH:;=" "!") do (
-                set "PART=%%~p"
-                if /i "!PART!" NEQ "!DIR_TO_REMOVE!" (
-                    if defined NEW_PATH (
-                        set "NEW_PATH=!NEW_PATH!;!PART!"
-                    ) else (
-                        set "NEW_PATH=!PART!"
-                    )
+        rem Remove only an exact PATH entry; leave similarly named folders intact.
+        set "NEW_PATH="
+        set "FOUND=0"
+        for %%p in ("!CURRENT_PATH:;=" "!") do (
+            set "PART=%%~p"
+            if /i "!PART!"=="!DIR_TO_REMOVE!" (
+                set "FOUND=1"
+            ) else (
+                if defined NEW_PATH (
+                    set "NEW_PATH=!NEW_PATH!;!PART!"
+                ) else (
+                    set "NEW_PATH=!PART!"
                 )
             )
-
+        )
+        if "!FOUND!"=="1" (
+            echo Removing from path: !DIR_TO_REMOVE!
             set "CURRENT_PATH=!NEW_PATH!"
             set "CHANGES_MADE=1"
         ) else (
