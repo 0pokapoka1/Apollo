@@ -14,6 +14,8 @@ for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 rem The runtime payload lives outside the CPack-managed installation tree.
 rem This preserves the signed driver files and nefcon when the user keeps the driver.
 set "PAYLOAD_ROOT=%ProgramData%\Apollo\ZakoVirtualMouse"
+set "PERSISTENT_STAGING_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.staging"
+set "PERSISTENT_BACKUP_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.backup"
 set "DIST_DIR=%PAYLOAD_ROOT%\payload"
 set "STAGING_DIR=%PAYLOAD_ROOT%\payload.staging"
 set "BACKUP_DIR=%PAYLOAD_ROOT%\payload.backup"
@@ -127,7 +129,7 @@ if errorlevel 1 (
 
 rem Remove payload, any interrupted staging directory, and preserved backup
 rem only after device and DriverStore cleanup have been verified.
-for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%") do (
+for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%" "%PERSISTENT_STAGING_DIR%" "%PERSISTENT_BACKUP_DIR%") do (
     if exist "%%~D" (
         rmdir /S /Q "%%~D"
         if exist "%%~D" (
