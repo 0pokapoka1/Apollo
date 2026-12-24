@@ -49,6 +49,15 @@ if %WINDOWS_BUILD% LSS 22000 (
     exit /b 50
 )
 
+rem Verify the complete signed driver payload before touching any
+rem previously installed device or package.
+for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
+    if not exist "%DRIVER_DIR%\%%F" (
+        echo ERROR: Required driver payload file is missing: %DRIVER_DIR%\%%F
+        exit /b 53
+    )
+)
+
 rem ----------------------------------------------------------------------------
 rem  Sanity check: refuse to install an unstamped INF (UmdfLibraryVersion still
 rem  contains the literal "$UMDFVERSION$" placeholder). WUDF coinstaller will
@@ -90,7 +99,21 @@ if exist "%DIST_DIR%" (
     rmdir /s /q "%DIST_DIR%"
 )
 mkdir "%DIST_DIR%"
-copy "%DRIVER_DIR%\*.*" "%DIST_DIR%"
+if errorlevel 1 (
+    echo ERROR: Could not create driver distribution directory: %DIST_DIR%
+    exit /b 54
+)
+copy /Y "%DRIVER_DIR%\*.*" "%DIST_DIR%" >nul
+if errorlevel 1 (
+    echo ERROR: Could not copy the complete driver payload.
+    exit /b 54
+)
+for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
+    if not exist "%DIST_DIR%\%%F" (
+        echo ERROR: Driver payload copy is incomplete: %DIST_DIR%\%%F
+        exit /b 54
+    )
+)
 
 set "SERVICE_WAS_RUNNING=0"
 if "!VMOUSE_CLEANUP_REQUIRED!"=="1" goto :cleanup_existing_vmouse
