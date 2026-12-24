@@ -29,9 +29,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
-        MessageBox MB_YESNO|MB_ICONQUESTION \\
-            'Do you want to remove the Zako Virtual Mouse driver?' \\
-            /SD IDNO IDNO NoZako
+        MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO NoZako
             nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'; \\
               skipped if no
         NoZako:
