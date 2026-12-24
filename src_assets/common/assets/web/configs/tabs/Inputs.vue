@@ -78,13 +78,23 @@ async function runVmouseAction(action) {
       headers: { 'Content-Type': 'application/json' },
       body: '{}'
     })
+    if (response.status === 401) {
+      window.location.assign('/login')
+      return
+    }
     const data = await response.json()
     if (!response.ok || !data.status) throw new Error(data.error || 'Unable to start Zako operation')
     // The API acknowledges the request before the driver script runs. Poll
     // until PnP reports the requested state; the service may restart meanwhile.
     await waitForVmouseAvailability(action === 'install')
   } catch (error) {
-    vmouseError.value = error.message
+    if (error instanceof TypeError) {
+      // The response may be lost if Apollo restarts immediately after sending
+      // it. Check the resulting device state instead of assuming no action ran.
+      await waitForVmouseAvailability(action === 'install')
+    } else {
+      vmouseError.value = error.message
+    }
   } finally {
     vmouseBusy.value = ''
   }
