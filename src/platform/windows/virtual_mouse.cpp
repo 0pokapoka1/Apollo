@@ -175,8 +175,9 @@ namespace platf {
       bool accum_dirty = false;
       std::atomic<bool> stop_requested { false };
 
-      // Serialize writes to the HID handle so the flush thread and synchronous
-      // button/scroll paths don't race each other.
+      // Serialize movement-batch extraction and HID writes so the flush
+      // thread and synchronous button/scroll paths cannot consume the same
+      // pending movement or race each other's reports.
       std::mutex send_mutex;
 
       // Throttle reopen attempts after the device disconnects (e.g. driver
