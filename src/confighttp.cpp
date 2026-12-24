@@ -1348,23 +1348,15 @@ namespace confighttp {
     }
     const std::wstring cmd_exe = std::wstring(system_dir.data(), system_len) + L"\\cmd.exe";
     std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + script.native() + L"\"\"";
-    // Keep the batch file and every child process (PowerShell, pnputil, nefcon)
-    // in one job. If the operation times out, terminate the whole process tree
-    // so a detached child cannot continue changing driver state after the API
-    // has already reported failure.
+    // Keep the batch file and its child processes in one job so a live
+    // caller can terminate the whole process tree on timeout. Do not use
+    // KILL_ON_JOB_CLOSE: this script stops ApolloService, which can terminate
+    // this caller while the script must continue and restart the service.
+    // With the default limits, the job remains alive until its processes exit.
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job) {
       error = "Unable to create Zako process job (Win32 error " +
               std::to_string(GetLastError()) + ")";
-      return false;
-    }
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_info {};
-    job_info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &job_info, sizeof(job_info))) {
-      const DWORD win_error = GetLastError();
-      CloseHandle(job);
-      error = "Unable to configure Zako process job (Win32 error " +
-              std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1372,7 +1364,8 @@ namespace confighttp {
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process {};
     if (!CreateProcessW(cmd_exe.c_str(), command.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, script.parent_path().c_str(),
+                        CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
+                        nullptr, script.parent_path().c_str(),
                         &startup, &process)) {
       const DWORD win_error = GetLastError();
       CloseHandle(job);
