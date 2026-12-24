@@ -1,0 +1,89 @@
+@echo off
+setlocal
+
+rem Stage the signed Zako package outside CPack's managed install tree.
+rem CPack removes every file in its install manifest after extra uninstall
+rem commands, so the persistent copy must live under ProgramData.
+if not defined ProgramData (
+    echo ERROR: ProgramData is not defined.
+    exit /b 1
+)
+
+for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
+set "SOURCE_DIR=%ROOT_DIR%\scripts\vmouse\driver"
+set "SOURCE_NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+set "DATA_ROOT=%ProgramData%\Apollo\ZakoVirtualMouse"
+set "STAGING_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.staging"
+set "BACKUP_DIR=%ProgramData%\Apollo\ZakoVirtualMouse.backup"
+
+for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
+    if not exist "%SOURCE_DIR%\%%F" (
+        echo ERROR: Packaged Zako file is missing: %SOURCE_DIR%\%%F
+        exit /b 1
+    )
+)
+if not exist "%SOURCE_NEFCON%" (
+    echo ERROR: Packaged nefconw.exe is missing: %SOURCE_NEFCON%
+    exit /b 1
+)
+
+rem A previous interrupted update may leave a backup. Remove it only when
+rem the active persistent payload is complete and can be used safely.
+if exist "%BACKUP_DIR%" (
+    if exist "%DATA_ROOT%\driver\ZakoVirtualMouse.inf" if exist "%DATA_ROOT%\nefconw.exe" (
+        rmdir /S /Q "%BACKUP_DIR%"
+    )
+    if exist "%BACKUP_DIR%" (
+        echo ERROR: A previous Zako payload backup needs inspection:
+        echo        %BACKUP_DIR%
+        exit /b 1
+    )
+)
+
+if exist "%STAGING_DIR%" rmdir /S /Q "%STAGING_DIR%"
+if exist "%STAGING_DIR%" (
+    echo ERROR: Could not clear the previous staging directory.
+    exit /b 1
+)
+mkdir "%STAGING_DIR%\driver"
+if errorlevel 1 exit /b 1
+
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.inf" "%STAGING_DIR%\driver\" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cat" "%STAGING_DIR%\driver\" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.cer" "%STAGING_DIR%\driver\" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_DIR%\ZakoVirtualMouse.dll" "%STAGING_DIR%\driver\" >nul
+if errorlevel 1 goto stage_failed
+copy /Y "%SOURCE_NEFCON%" "%STAGING_DIR%\nefconw.exe" >nul
+if errorlevel 1 goto stage_failed
+
+for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
+    if not exist "%STAGING_DIR%\driver\%%F" goto stage_failed
+)
+if not exist "%STAGING_DIR%\nefconw.exe" goto stage_failed
+
+if exist "%DATA_ROOT%" (
+    move "%DATA_ROOT%" "%BACKUP_DIR%" >nul
+    if errorlevel 1 goto stage_failed
+)
+move "%STAGING_DIR%" "%DATA_ROOT%" >nul
+if errorlevel 1 (
+    if exist "%BACKUP_DIR%" move "%BACKUP_DIR%" "%DATA_ROOT%" >nul
+    goto stage_failed
+)
+
+if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%"
+if exist "%BACKUP_DIR%" (
+    echo WARNING: New Zako payload is active, but the previous backup remains:
+    echo          %BACKUP_DIR%
+)
+echo Zako driver payload staged successfully in:
+echo %DATA_ROOT%
+exit /b 0
+
+:stage_failed
+if exist "%STAGING_DIR%" rmdir /S /Q "%STAGING_DIR%"
+echo ERROR: Could not stage the Zako driver payload.
+exit /b 1
