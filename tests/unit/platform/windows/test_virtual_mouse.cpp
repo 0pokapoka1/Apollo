@@ -12,6 +12,18 @@
 
   #include "../../../tests_common.h"
 
+TEST(VMouseDeviceTests, MovedFromDeviceRejectsOperations) {
+  platf::vmouse::device_t source;
+  platf::vmouse::device_t destination(std::move(source));
+
+  EXPECT_FALSE(source.is_available());
+  EXPECT_FALSE(source.move(1, 1));
+  EXPECT_FALSE(source.button(platf::vmouse::BTN_LEFT, false));
+  EXPECT_FALSE(source.scroll(1));
+  EXPECT_FALSE(source.hscroll(1));
+  EXPECT_FALSE(source.send_report(0, 1, 1, 0, 0));
+}
+
 TEST(VMouseReportTests, BuildOutputReportSerializesLittleEndianSignedDeltas) {
   const auto report = platf::vmouse::detail::build_output_report(
     platf::vmouse::BTN_LEFT | platf::vmouse::BTN_SIDE,
