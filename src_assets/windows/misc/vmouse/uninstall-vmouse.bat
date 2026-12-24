@@ -60,6 +60,11 @@ set "NEFCON_ITERS=0"
 set "NEFCON_MAX_ITERS=20"
 set "NEFCON_REMOVE_LOG=%temp%\sunshine-vmouse-uninstall-nefcon-remove.log"
 call :count_vmouse_devices REMAINING_BEFORE
+if errorlevel 1 (
+    echo ERROR: Could not enumerate existing Zako devices; refusing driver removal.
+    set "UNINSTALL_RESULT=1"
+    goto :restart_service
+)
 echo Found !REMAINING_BEFORE! existing Virtual Mouse device node^(s^).
 :uninstall_remove_loop
 if !REMAINING_BEFORE! LEQ 0 goto after_remove_loop
@@ -72,6 +77,11 @@ set /a NEFCON_ITERS+=1
 set "NEFCON_REMOVE_RC=!ERRORLEVEL!"
 for %%I in ("%NEFCON_REMOVE_LOG%") do if %%~zI GTR 0 type "%NEFCON_REMOVE_LOG%"
 call :count_vmouse_devices REMAINING_AFTER
+if errorlevel 1 (
+    echo ERROR: Could not verify Zako device removal; retaining the driver package.
+    set "UNINSTALL_RESULT=1"
+    goto :restart_service
+)
 if !REMAINING_AFTER! LSS !REMAINING_BEFORE! (
     set /a REMOVED_NOW=REMAINING_BEFORE-REMAINING_AFTER
     set /a NEFCON_REMOVED+=REMOVED_NOW
@@ -105,6 +115,11 @@ for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
     set /a PNPUTIL_REMOVED+=1
 )
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
+if errorlevel 1 (
+    echo ERROR: Could not verify remaining Zako devices; retaining the driver package and payload.
+    set "UNINSTALL_RESULT=1"
+    goto :restart_service
+)
 if !PNPUTIL_REMOVED! GTR 0 (
     echo Removed !PNPUTIL_REMOVED! remaining device^(s^) via pnputil.
 ) else (
