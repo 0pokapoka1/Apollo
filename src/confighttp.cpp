@@ -1397,7 +1397,7 @@ namespace confighttp {
     if (ResumeThread(process.hThread) == static_cast<DWORD>(-1)) {
       const DWORD win_error = GetLastError();
       TerminateJobObject(job, win_error);
-      WaitForSingleObject(process.hProcess, 5000);
+      WaitForSingleObject(job, 5000);
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
       CloseHandle(job);
@@ -1410,7 +1410,7 @@ namespace confighttp {
     if (wait_result != WAIT_OBJECT_0) {
       const DWORD win_error = wait_result == WAIT_FAILED ? GetLastError() : ERROR_TIMEOUT;
       TerminateJobObject(job, win_error);
-      WaitForSingleObject(process.hProcess, 5000);
+      WaitForSingleObject(job, 5000);
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
       CloseHandle(job);
@@ -1420,10 +1420,23 @@ namespace confighttp {
       return false;
     }
 
+    // cmd.exe should wait for every command it starts. Confirm the job is
+    // empty before reporting success; an unexpected detached child is a failure.
+    const DWORD job_wait_result = WaitForSingleObject(job, 5000);
+    if (job_wait_result != WAIT_OBJECT_0) {
+      const DWORD win_error = job_wait_result == WAIT_FAILED ? GetLastError() : ERROR_TIMEOUT;
+      TerminateJobObject(job, win_error);
+      WaitForSingleObject(job, 5000);
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
+      CloseHandle(job);
+      error = "Zako management script left a child process running; remaining processes were terminated";
+      return false;
+    }
+
     const BOOL got_exit_code = GetExitCodeProcess(process.hProcess, &exit_code);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
-    // Closing the job also terminates any unexpected child that outlived cmd.exe.
     CloseHandle(job);
     if (!got_exit_code) {
       error = "Unable to read Zako management script result";
