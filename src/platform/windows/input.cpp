@@ -449,6 +449,9 @@ namespace platf {
 
     vigem_t *vigem;
     std::unique_ptr<vmouse::device_t> vmouse_dev;
+    // Track buttons pressed through SendInput when Zako was unavailable.
+    // Their release must also reach SendInput even if Zako recovers first.
+    uint8_t vmouse_fallback_buttons = 0;
     int vmouse_vscroll_accum = 0;
     int vmouse_hscroll_accum = 0;
 
@@ -592,7 +595,25 @@ namespace platf {
         case 4: mask = vmouse::BTN_SIDE; break;
         default: mask = vmouse::BTN_EXTRA; break;
       }
-      if (raw.vmouse_dev->button(mask, release)) return;
+      const bool fallback_was_pressed = (raw.vmouse_fallback_buttons & mask) != 0;
+      const bool sent = raw.vmouse_dev->button(mask, release);
+      if (release) {
+        if (fallback_was_pressed) {
+          // A matching press was injected through SendInput. Release it there
+          // as well, even if the HID device has recovered in the meantime.
+          raw.vmouse_fallback_buttons = vmouse::detail::apply_button_transition(
+            raw.vmouse_fallback_buttons, mask, true);
+        } else if (sent) {
+          return;
+        }
+      } else {
+        if (!sent) {
+          raw.vmouse_fallback_buttons = vmouse::detail::apply_button_transition(
+            raw.vmouse_fallback_buttons, mask, false);
+        } else {
+          return;
+        }
+      }
     }
 
     INPUT i {};
