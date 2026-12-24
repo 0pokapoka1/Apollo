@@ -153,6 +153,17 @@ namespace platf {
       }
 
       bool
+      should_sendinput_button_release(
+        bool fallback_was_pressed,
+        bool zako_was_pressed,
+        bool zako_release_sent) {
+        // SendInput must receive a release only if it received the matching
+        // press, or if neither backend owns that press and a defensive release
+        // is needed to clear an otherwise untracked state.
+        return fallback_was_pressed || (!zako_was_pressed && !zako_release_sent);
+      }
+
+      bool
       should_attempt_immediate_reopen(unsigned long err) {
         return err == ERROR_DEVICE_NOT_CONNECTED || err == ERROR_GEN_FAILURE;
       }
