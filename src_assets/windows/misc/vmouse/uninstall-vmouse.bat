@@ -31,8 +31,7 @@ if not errorlevel 1 (
     rem Service exists; check if it's running
     sc query ApolloService | find /I "STOPPED" >nul 2>&1
     if errorlevel 1 (
-        sc query ApolloService | find /I "RUNNING" >nul 2>&1
-        if not errorlevel 1 set "SERVICE_WAS_RUNNING=1"
+        set "SERVICE_WAS_RUNNING=1"
         sc stop ApolloService >nul 2>&1
     )
     rem Do not force-kill a PID from an SCM snapshot: it could be reused.
