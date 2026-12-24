@@ -37,9 +37,9 @@ if exist "%BACKUP_DIR%" (
 
 rem Migrate payloads created by earlier Apollo builds into persistent storage.
 rem Do this before touching the active driver so rollback data remains available.
-if not exist "%DIST_DIR%\\ZakoVirtualMouse.inf" if exist "%ROOT_DIR%\\tools\\vmouse\\ZakoVirtualMouse.inf" (
+if not exist "%DIST_DIR%\ZakoVirtualMouse.inf" if exist "%ROOT_DIR%\tools\vmouse\ZakoVirtualMouse.inf" (
     if not exist "%PAYLOAD_ROOT%" mkdir "%PAYLOAD_ROOT%"
-    move "%ROOT_DIR%\\tools\\vmouse" "%DIST_DIR%" >nul
+    move "%ROOT_DIR%\tools\vmouse" "%DIST_DIR%" >nul
     if errorlevel 1 (
         echo ERROR: Could not migrate the previous Zako payload into ProgramData.
         echo        Existing driver and payload were left unchanged.
