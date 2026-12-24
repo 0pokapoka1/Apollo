@@ -37,6 +37,9 @@ namespace platf {
 
       bool
       should_close_on_write_error(unsigned long err);
+
+      int16_t
+      take_relative_delta(int64_t &remaining);
     }  // namespace detail
 
     /**
@@ -67,12 +70,12 @@ namespace platf {
 
       /**
        * @brief Send a relative mouse movement.
-       * @param delta_x X movement (-32767 to 32767)
-       * @param delta_y Y movement (-32767 to 32767)
+       * @param delta_x X movement
+       * @param delta_y Y movement
        * @return true on success.
        */
       bool
-      move(int16_t delta_x, int16_t delta_y);
+      move(int32_t delta_x, int32_t delta_y);
 
       /**
        * @brief Press or release a mouse button.
