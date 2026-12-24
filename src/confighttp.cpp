@@ -1354,7 +1354,8 @@ namespace confighttp {
     // has already reported failure.
     HANDLE job = CreateJobObjectW(nullptr, nullptr);
     if (!job) {
-      error = "Unable to create Zako process job (Win32 error " + std::to_string(GetLastError()) + ")";
+      error = "Unable to create Zako process job (Win32 error " +
+              std::to_string(GetLastError()) + ")";
       return false;
     }
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION job_info {};
@@ -1362,7 +1363,8 @@ namespace confighttp {
     if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &job_info, sizeof(job_info))) {
       const DWORD win_error = GetLastError();
       CloseHandle(job);
-      error = "Unable to configure Zako process job (Win32 error " + std::to_string(win_error) + ")";
+      error = "Unable to configure Zako process job (Win32 error " +
+              std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1374,7 +1376,8 @@ namespace confighttp {
                         &startup, &process)) {
       const DWORD win_error = GetLastError();
       CloseHandle(job);
-      error = "Unable to start Zako management script (Win32 error " + std::to_string(win_error) + ")";
+      error = "Unable to start Zako management script (Win32 error " +
+              std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1385,7 +1388,8 @@ namespace confighttp {
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
       CloseHandle(job);
-      error = "Unable to isolate Zako management script process (Win32 error " + std::to_string(win_error) + ")";
+      error = "Unable to isolate Zako management script process (Win32 error " +
+              std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1396,7 +1400,8 @@ namespace confighttp {
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
       CloseHandle(job);
-      error = "Unable to start Zako management script thread (Win32 error " + std::to_string(win_error) + ")";
+      error = "Unable to start Zako management script thread (Win32 error " +
+              std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1409,7 +1414,8 @@ namespace confighttp {
       CloseHandle(process.hProcess);
       CloseHandle(job);
       error = wait_result == WAIT_TIMEOUT ? "Zako management script timed out; its child processes were terminated" :
-                                           "Unable to wait for Zako management script (Win32 error " + std::to_string(win_error) + ")";
+                                           "Unable to wait for Zako management script (Win32 error " +
+                                             std::to_string(win_error) + ")";
       return false;
     }
 
@@ -1428,7 +1434,8 @@ namespace confighttp {
       } else if (exit_code == 59) {
         error = "Zako rollback was incomplete. The previous payload may be restored, but the driver state needs inspection before retrying.";
       } else if (exit_code == 60) {
-        error = "Apollo service could not be stopped. The Zako driver was left unchanged; stop the service and retry.";
+        error = "Apollo service could not be stopped. The Zako driver was left unchanged; " 
+                "stop the service and retry.";
       } else {
         error = "Zako management script failed with exit code " + std::to_string(exit_code);
       }
