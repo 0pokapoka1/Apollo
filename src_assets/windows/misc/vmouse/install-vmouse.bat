@@ -372,7 +372,14 @@ if "!INSTALL_RESULT!"=="0" (
 
 if "!INSTALL_RESULT!"=="0" (
     echo Virtual Mouse driver installation completed and verified successfully!
-    if "!HAD_OLD_PAYLOAD!"=="1" rmdir /s /q "%BACKUP_DIR%"
+    if "!HAD_OLD_PAYLOAD!"=="1" (
+        rmdir /s /q "%BACKUP_DIR%"
+        if exist "%BACKUP_DIR%" (
+            echo WARN: The previous driver payload backup could not be removed:
+            echo       %BACKUP_DIR%
+            echo       Inspect it before the next driver update.
+        )
+    )
 ) else (
     echo Virtual Mouse driver installation failed with error !INSTALL_RESULT!
     echo Recent SetupAPI lines for ZakoVirtualMouse:
