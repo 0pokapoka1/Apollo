@@ -19,6 +19,9 @@ rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
 set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
+set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
+set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
+set "HAD_OLD_PAYLOAD=0"
 set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
 
 rem Check if nefconw.exe exists
@@ -94,25 +97,48 @@ if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
 call :count_vmouse_devices EXISTING_VIRTUAL_MOUSE_DEVICES
 if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 
-rem Copy driver files to target directory
-if exist "%DIST_DIR%" (
-    rmdir /s /q "%DIST_DIR%"
+rem Stage and verify the complete new payload before replacing the active copy.
+rem Keep a backup until driver installation and device verification succeed.
+if exist "%BACKUP_DIR%" (
+    echo ERROR: A previous Virtual Mouse payload backup already exists:
+    echo        %BACKUP_DIR%
+    echo        Inspect or recover it before retrying; refusing to overwrite it.
+    exit /b 57
 )
-mkdir "%DIST_DIR%"
+if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
+mkdir "%STAGING_DIR%"
 if errorlevel 1 (
-    echo ERROR: Could not create driver distribution directory: %DIST_DIR%
+    echo ERROR: Could not create driver staging directory: %STAGING_DIR%
     exit /b 54
 )
-copy /Y "%DRIVER_DIR%\*.*" "%DIST_DIR%" >nul
+copy /Y "%DRIVER_DIR%\*.*" "%STAGING_DIR%" >nul
 if errorlevel 1 (
-    echo ERROR: Could not copy the complete driver payload.
+    echo ERROR: Could not copy the complete driver payload to staging.
+    rmdir /s /q "%STAGING_DIR%" >nul 2>&1
     exit /b 54
 )
 for %%F in (ZakoVirtualMouse.inf ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll) do (
-    if not exist "%DIST_DIR%\%%F" (
-        echo ERROR: Driver payload copy is incomplete: %DIST_DIR%\%%F
+    if not exist "%STAGING_DIR%\%%F" (
+        echo ERROR: Staged driver payload is incomplete: %STAGING_DIR%\%%F
+        rmdir /s /q "%STAGING_DIR%" >nul 2>&1
         exit /b 54
     )
+)
+if exist "%DIST_DIR%" (
+    move "%DIST_DIR%" "%BACKUP_DIR%" >nul
+    if errorlevel 1 (
+        echo ERROR: Could not preserve the existing driver payload.
+        rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+        exit /b 54
+    )
+    set "HAD_OLD_PAYLOAD=1"
+)
+move "%STAGING_DIR%" "%DIST_DIR%" >nul
+if errorlevel 1 (
+    echo ERROR: Could not activate the staged driver payload.
+    if "!HAD_OLD_PAYLOAD!"=="1" move "%BACKUP_DIR%" "%DIST_DIR%" >nul
+    rmdir /s /q "%STAGING_DIR%" >nul 2>&1
+    exit /b 54
 )
 
 set "SERVICE_WAS_RUNNING=0"
@@ -257,6 +283,7 @@ if "!INSTALL_RESULT!"=="0" (
 
 if "!INSTALL_RESULT!"=="0" (
     echo Virtual Mouse driver installation completed and verified successfully!
+    if "!HAD_OLD_PAYLOAD!"=="1" rmdir /s /q "%BACKUP_DIR%"
 ) else (
     echo Virtual Mouse driver installation failed with error !INSTALL_RESULT!
     echo Recent SetupAPI lines for ZakoVirtualMouse:
@@ -271,6 +298,10 @@ if "!INSTALL_RESULT!"=="0" (
 )
 
 :restart_service
+rem Restore the previous payload on any failed replacement. Keep the backup
+rem if restoration itself fails so it can be recovered manually.
+if not "!INSTALL_RESULT!"=="0" call :restore_previous_payload
+
 rem ============================================================================
 rem  Restart Apollo service if it was running before
 rem ============================================================================
@@ -284,6 +315,20 @@ if "!SERVICE_WAS_RUNNING!"=="1" (
 )
 
 exit /b !INSTALL_RESULT!
+
+:restore_previous_payload
+if "!HAD_OLD_PAYLOAD!"=="1" (
+    echo Restoring the previous Virtual Mouse payload...
+    if exist "%DIST_DIR%" rmdir /s /q "%DIST_DIR%"
+    move "%BACKUP_DIR%" "%DIST_DIR%" >nul
+    if errorlevel 1 (
+        echo ERROR: Could not restore the previous payload.
+        echo        The backup remains at: %BACKUP_DIR%
+    ) else (
+        echo Previous Virtual Mouse payload restored.
+    )
+)
+exit /b 0
 
 :count_vmouse_devices
 setlocal
