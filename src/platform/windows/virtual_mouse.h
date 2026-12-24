@@ -42,6 +42,12 @@ namespace platf {
                               bool release);
 
       bool
+      should_sendinput_button_release(
+        bool fallback_was_pressed,
+        bool zako_was_pressed,
+        bool zako_release_sent);
+
+      bool
       should_attempt_immediate_reopen(unsigned long err);
 
       int16_t
