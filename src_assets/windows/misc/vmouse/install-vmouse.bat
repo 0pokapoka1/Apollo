@@ -393,7 +393,11 @@ if "!INSTALL_RESULT!"=="0" (
             set "ROLLBACK_PACKAGE_CLEAN=1"
         )
     ) else (
-        echo WARN: !ROLLBACK_REMAINING_DEVICES! device node^(s^) remain; leaving DriverStore package untouched to avoid removing an in-use driver.
+        if "!ROLLBACK_REMAINING_DEVICES!"=="-1" (
+            echo WARN: Remaining Zako device count is unknown; leaving DriverStore package untouched.
+        ) else (
+            echo WARN: !ROLLBACK_REMAINING_DEVICES! device node^(s^) remain; leaving DriverStore package untouched to avoid removing an in-use driver.
+        )
     )
 )
 
