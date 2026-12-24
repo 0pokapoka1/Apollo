@@ -26,9 +26,9 @@ jobs:
         with:
           node-version: 22
 
-      # Boost.Locale's bundled CMake project currently trips CMake 4.x
-      # source_group(TREE) validation on Windows. Pin the known-compatible
-      # CMake 3.31 line for this Apollo build; Apollo sources remain unchanged.
+      # Boost.Locale's bundled CMake project relies on source_group(TREE) accepting
+      # a sibling header path, behavior removed in CMake 4.5. Pin the latest
+      # pre-change CMake line for this Apollo build; Apollo sources stay untouched.
       - name: Set up Python for pinned CMake
         uses: actions/setup-python@v5
         with:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Install pinned CMake
         shell: pwsh
-        run: python -m pip install cmake==3.31.6
+        run: python -m pip install cmake==4.4.5
 
       - name: Set up MSYS2 UCRT64 toolchain and dependencies
         uses: msys2/setup-msys2@v2
