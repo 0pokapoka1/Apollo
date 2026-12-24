@@ -37,7 +37,7 @@ rem  Zako Virtual Mouse v1.3.2 requires Windows 11 build 22000 or newer.
 rem  Check this before stopping services or removing an existing driver.
 rem ----------------------------------------------------------------------------
 set "WINDOWS_BUILD="
-for /f %%B in ('powershell -NoProfile -Command "(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuildNumber" 2^>nul') do set "WINDOWS_BUILD=%%B"
+for /f "tokens=3" %%B in ('reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion" /v CurrentBuildNumber 2^>nul') do set "WINDOWS_BUILD=%%B"
 if not defined WINDOWS_BUILD (
     echo ERROR: Unable to determine the Windows build; refusing driver installation.
     exit /b 51
