@@ -46,6 +46,7 @@ async function waitForVmouseAvailability(expectedAvailable) {
         window.location.assign('/login')
         return false
       }
+      if (response.status >= 500) throw new TypeError('Apollo service is still starting')
       const data = await response.json()
       if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
       vmouseAvailable.value = Boolean(data.available)
