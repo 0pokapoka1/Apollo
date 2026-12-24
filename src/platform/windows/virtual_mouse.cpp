@@ -332,7 +332,9 @@ namespace platf {
       take_accumulated_report(
         uint8_t &buttons,
         int16_t &dx,
-        int16_t &dy) {
+        int16_t &dy,
+        int64_t &pending_dx,
+        int64_t &pending_dy) {
         std::lock_guard<std::mutex> lk(state_mutex);
         if (!accum_dirty) {
           return false;
@@ -341,29 +343,39 @@ namespace platf {
         buttons = buttonState;
         dx = detail::take_relative_delta(accum_dx);
         dy = detail::take_relative_delta(accum_dy);
+        // Snapshot the remainder belonging to this batch. The send lock keeps
+        // another consumer from taking it while the report is in flight.
+        pending_dx = accum_dx;
+        pending_dy = accum_dy;
         accum_dirty = accum_dx != 0 || accum_dy != 0;
         return true;
       }
 
       bool
       flush_accumulated() {
+        // Serialize extraction and transmission. New move() calls may still
+        // append while the report is in flight, but no other sender can consume
+        // the captured remainder before a failed batch is discarded.
+        std::lock_guard<std::mutex> send_lk(send_mutex);
         uint8_t buttons;
         int16_t dx;
         int16_t dy;
-        if (!take_accumulated_report(buttons, dx, dy)) {
+        int64_t pending_dx = 0;
+        int64_t pending_dy = 0;
+        if (!take_accumulated_report(buttons, dx, dy, pending_dx, pending_dy)) {
           return false;
         }
 
-        if (sendReportDirect(buttons, dx, dy, 0, 0)) {
+        if (sendReportDirectLocked(buttons, dx, dy, 0, 0)) {
           return true;
         }
 
-        // Movement is relative input: never replay a failed batch after the
-        // HID device reconnects, or the cursor may jump unexpectedly.
+        // Drop only the remainder captured with this failed report. Preserve
+        // movement appended concurrently while HidD_SetFeature was in flight.
         std::lock_guard<std::mutex> lk(state_mutex);
-        accum_dx = 0;
-        accum_dy = 0;
-        accum_dirty = false;
+        accum_dx -= pending_dx;
+        accum_dy -= pending_dy;
+        accum_dirty = accum_dx != 0 || accum_dy != 0;
         return false;
       }
 
@@ -472,7 +484,11 @@ namespace platf {
       bool
       sendReportDirect(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
         std::lock_guard<std::mutex> send_lk(send_mutex);
+        return sendReportDirectLocked(buttons, dx, dy, sv, sh);
+      }
 
+      bool
+      sendReportDirectLocked(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
         // A movement flush may have captured an older button snapshot before a
         // concurrent press/release. Refresh the state at the serialized send
         // point so an older queued report cannot undo a newer button event.
@@ -581,10 +597,15 @@ namespace platf {
 
     bool
     device_t::button(uint8_t button_mask, bool release) {
+      // Keep extraction and transmission serialized with the flush worker so
+      // a failed report can discard only its own pending remainder.
+      std::lock_guard<std::mutex> send_lk(impl->send_mutex);
       uint8_t buttons;
       bool should_notify = false;
       int16_t dx = 0;
       int16_t dy = 0;
+      int64_t pending_dx = 0;
+      int64_t pending_dy = 0;
 
       {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
@@ -594,6 +615,8 @@ namespace platf {
         if (impl->accum_dirty) {
           dx = detail::take_relative_delta(impl->accum_dx);
           dy = detail::take_relative_delta(impl->accum_dy);
+          pending_dx = impl->accum_dx;
+          pending_dy = impl->accum_dy;
           impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
           should_notify = impl->accum_dirty;
         }
@@ -601,23 +624,18 @@ namespace platf {
 
       // Single combined report: a HID mouse input report carries buttons +
       // movement together, so we don't need a separate button-only follow-up.
-      // If movement was pending, fold it into this same report.
-      //
-      // Note: on send failure we do NOT re-queue dx/dy. The handle teardown
-      // path inside sendReportDirect already attempts an immediate reopen +
-      // resend, so a single dropped delta is rare. Re-queuing under the
-      // state_mutex here would also race with movement that arrived between
-      // the take above and the failure, producing out-of-order accumulation.
-      const bool sent = impl->sendReportDirect(buttons, dx, dy, 0, 0);
+      // On failure, discard only the captured remainder and preserve any new
+      // movement queued while the HID write was in flight.
+      const bool sent = impl->sendReportDirectLocked(buttons, dx, dy, 0, 0);
+      if (!sent && (pending_dx != 0 || pending_dy != 0)) {
+        std::lock_guard<std::mutex> lk(impl->state_mutex);
+        impl->accum_dx -= pending_dx;
+        impl->accum_dy -= pending_dy;
+        impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
+        should_notify = impl->accum_dirty;
+      }
       if (should_notify) {
         impl->wake_cv.notify_one();
-      }
-      if (!sent && should_notify) {
-        // Do not replay relative movement after a failed report.
-        std::lock_guard<std::mutex> lk(impl->state_mutex);
-        impl->accum_dx = 0;
-        impl->accum_dy = 0;
-        impl->accum_dirty = false;
       }
       return sent;
     }
