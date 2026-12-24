@@ -22,7 +22,8 @@ if not exist "%NEFCON%" (
 )
 
 rem Stop Apollo service to release HID device handle.
-rem Use sc + taskkill instead of `net stop` to avoid up to 30s SCM blocking.
+rem sc stop is non-blocking. Wait for SCM to confirm STOPPED before touching
+rem the driver; abort safely if the service does not stop within the timeout.
 echo Stopping Apollo service...
 set "SERVICE_WAS_RUNNING=0"
 sc query ApolloService >nul 2>&1
