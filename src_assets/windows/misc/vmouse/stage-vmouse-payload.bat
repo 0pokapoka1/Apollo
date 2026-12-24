@@ -124,8 +124,10 @@ if errorlevel 1 (
 
 if exist "%BACKUP_DIR%" rmdir /S /Q "%BACKUP_DIR%"
 if exist "%BACKUP_DIR%" (
-    echo WARNING: New Zako payload is active, but the previous backup remains:
-    echo          %BACKUP_DIR%
+    echo ERROR: New Zako payload is active, but the previous backup could not be removed:
+    echo        %BACKUP_DIR%
+    echo        Inspect the backup before retrying Apollo installation or upgrade.
+    exit /b 1
 )
 echo Zako driver payload staged successfully in:
 echo %DATA_ROOT%
