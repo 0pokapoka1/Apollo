@@ -465,6 +465,14 @@ namespace platf {
       sendReportDirect(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
         std::lock_guard<std::mutex> send_lk(send_mutex);
 
+        // A movement flush may have captured an older button snapshot before a
+        // concurrent press/release. Refresh the state at the serialized send
+        // point so an older queued report cannot undo a newer button event.
+        {
+          std::lock_guard<std::mutex> state_lk(state_mutex);
+          buttons = buttonState;
+        }
+
         // If the handle was closed (device disconnected, driver reinstalled),
         // try to re-open at most once every REOPEN_RETRY_INTERVAL so a
         // back-to-back stream of input events doesn't enumerate HID devices on
