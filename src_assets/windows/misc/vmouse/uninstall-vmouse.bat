@@ -11,15 +11,18 @@ rem ============================================================================
 rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
 
-set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
-set "STAGING_DIR=%ROOT_DIR%\tools\vmouse.staging"
-set "BACKUP_DIR=%ROOT_DIR%\tools\vmouse.backup"
-set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+rem The runtime payload lives outside the CPack-managed installation tree.
+rem This preserves the signed driver files and nefcon when the user keeps the driver.
+set "PAYLOAD_ROOT=%ProgramData%\Apollo\ZakoVirtualMouse"
+set "DIST_DIR=%PAYLOAD_ROOT%\payload"
+set "STAGING_DIR=%PAYLOAD_ROOT%\payload.staging"
+set "BACKUP_DIR=%PAYLOAD_ROOT%\payload.backup"
+set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
 
-rem Check if nefconw.exe exists
-if not exist "%NEFCON%" (
-    set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
-)
+rem Support payloads created by older/source-tree builds.
+if not exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "DIST_DIR=%ROOT_DIR%\tools\vmouse"
+if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\nefconw.exe"
+if not exist "%NEFCON%" set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
 
 rem Stop Apollo service to release HID device handle.
 rem sc stop is non-blocking. Wait for SCM to confirm STOPPED before touching
@@ -132,6 +135,13 @@ for %%D in ("%DIST_DIR%" "%STAGING_DIR%" "%BACKUP_DIR%") do (
             echo        Driver cleanup succeeded, but file cleanup needs attention.
             set "UNINSTALL_RESULT=2"
         )
+    )
+)
+if "!UNINSTALL_RESULT!"=="0" if exist "%PAYLOAD_ROOT%" (
+    rmdir /S /Q "%PAYLOAD_ROOT%"
+    if exist "%PAYLOAD_ROOT%" (
+        echo ERROR: Could not remove persistent Zako payload directory: %PAYLOAD_ROOT%
+        set "UNINSTALL_RESULT=2"
     )
 )
 
