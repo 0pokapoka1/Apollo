@@ -1,8 +1,9 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal DisableDelayedExpansion
 
 set "SERVICE_CONFIG_DIR=%LOCALAPPDATA%\SudoMaker\Apollo"
 set "SERVICE_CONFIG_FILE=%SERVICE_CONFIG_DIR%\service_start_type.txt"
+setlocal EnableDelayedExpansion
 
 rem Preserve the existing ApolloService startup mode before deleting it.
 sc qc ApolloService >nul 2>&1
