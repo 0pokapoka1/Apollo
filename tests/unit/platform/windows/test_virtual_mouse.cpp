@@ -34,6 +34,21 @@ TEST(VMouseReportTests, BuildOutputReportSerializesLittleEndianSignedDeltas) {
   EXPECT_EQ(report, expected);
 }
 
+TEST(VMouseReportTests, FeatureReportBufferMatchesCollectionLength) {
+  const auto report = platf::vmouse::detail::build_output_report(
+    platf::vmouse::BTN_LEFT, 1, -2, 3, -4);
+  std::vector<uint8_t> buffer(12, 0xFF);
+
+  ASSERT_TRUE(platf::vmouse::detail::populate_feature_report_buffer(report, buffer));
+  EXPECT_EQ(buffer.size(), 12);
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin(), buffer.begin() + 8),
+    std::vector<uint8_t>(report.begin(), report.end()));
+  EXPECT_EQ(std::vector<uint8_t>(buffer.begin() + 8, buffer.end()),
+    (std::vector<uint8_t>{0, 0, 0, 0}));
+  EXPECT_FALSE(platf::vmouse::detail::populate_feature_report_buffer(report,
+    std::vector<uint8_t>(7, 0)));
+}
+
 TEST(VMouseReportTests, ApplyButtonTransitionMaintainsAggregateState) {
   uint8_t buttons = 0;
 
