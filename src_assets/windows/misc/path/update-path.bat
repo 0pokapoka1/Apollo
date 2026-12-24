@@ -27,14 +27,14 @@ powershell.exe -NoProfile -Command "& {
                 foreach ($dir in $managed) {
                     $found = $false
                     foreach ($entry in $entries) {
-                        if ($entry.Trim().Trim([char]'\"') -ieq $dir) { $found = $true; break }
+                        if ($entry.Trim().Trim([char]'"') -ieq $dir) { $found = $true; break }
                     }
                     if (-not $found) { $entries += $dir; Write-Output ('Adding to PATH: ' + $dir) }
                     else { Write-Output ('Already in PATH: ' + $dir) }
                 }
             } elseif ($env:APOLLO_PATH_MODE -ieq 'remove') {
                 $entries = @($entries | Where-Object {
-                    $entry = $_.Trim().Trim([char]'\"')
+                    $entry = $_.Trim().Trim([char]'"')
                     $keep = $true
                     foreach ($dir in $managed) { if ($entry -ieq $dir) { $keep = $false; break } }
                     $keep
