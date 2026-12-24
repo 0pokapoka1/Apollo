@@ -1379,6 +1379,8 @@ namespace confighttp {
         error = "An existing Zako device is active, but its previous driver payload is incomplete. Restore the old payload or uninstall the existing driver before replacing it.";
       } else if (exit_code == 59) {
         error = "Zako rollback was incomplete. The previous payload may be restored, but the driver state needs inspection before retrying.";
+      } else if (exit_code == 60) {
+        error = "Apollo service could not be stopped. The Zako driver was left unchanged; stop the service and retry.";
       } else {
         error = "Zako management script failed with exit code " + std::to_string(exit_code);
       }
