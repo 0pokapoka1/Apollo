@@ -24,37 +24,51 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         ")
 
 # Extra uninstall commands
-# Uninstall service
+# Keep the Zako payload whenever the driver is retained or its removal fails.
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-        "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
+        "\${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
+        StrCpy $0 \"0\"
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
-        MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO NoZako
-            nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'; \\
-              skipped if no
-        NoZako:
+        MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
+            nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
+            Pop $1
+            StrCmp $1 \"0\" ZakoRemoved
+            StrCpy $0 \"0\"
+            Goto ZakoChoiceDone
+        ZakoRemoved:
+            StrCpy $0 \"1\"
+            Goto ZakoChoiceDone
+        KeepZako:
+            StrCpy $0 \"0\"
+        ZakoChoiceDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
-        MessageBox MB_YESNO|MB_ICONQUESTION \
-            'Do you want to remove Virtual Gamepad?' \
+        MessageBox MB_YESNO|MB_ICONQUESTION \\\\
+            'Do you want to remove Virtual Gamepad?' \\\\
             /SD IDNO IDNO NoGamepad
-            nsExec::ExecToLog \
-              'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \
-                \\\"$INSTDIR\\\\scripts\\\\uninstall-gamepad.ps1\\\"'; \
-              skipped if no
+            nsExec::ExecToLog \\\\
+              'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\\
+                \\\"$INSTDIR\\\\scripts\\\\uninstall-gamepad.ps1\\\"'
         NoGamepad:
-        MessageBox MB_YESNO|MB_ICONQUESTION \
-            'Do you want to remove SudoVDA Virtual Display Driver?' \
+        MessageBox MB_YESNO|MB_ICONQUESTION \\\\
+            'Do you want to remove SudoVDA Virtual Display Driver?' \\\\
             /SD IDNO IDNO NoSudoVDA
-            nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\"'; skipped if no
+            nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\"'
         NoSudoVDA:
-        MessageBox MB_YESNO|MB_ICONQUESTION \
-            'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
+        StrCmp $0 \"1\" AllowDeleteZakoPayload
+        IfSilent NoDelete
+        MessageBox MB_OK|MB_ICONEXCLAMATION \\\\
+            'The Zako Virtual Mouse driver is being kept, or its removal failed. The Apollo installation folder must also be kept so the driver payload remains available for recovery and future removal.'
+        Goto NoDelete
+        AllowDeleteZakoPayload:
+        MessageBox MB_YESNO|MB_ICONQUESTION \\\\
+            'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \\\\
             /SD IDNO IDNO NoDelete
-            RMDir /r \\\"$INSTDIR\\\"; skipped if no
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
+            RMDir /r \\\"$INSTDIR\\\"
         NoDelete:
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
         ")
-
+        
 # Adding an option for the start menu
 set(CPACK_NSIS_MODIFY_PATH OFF)
 set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
