@@ -18,9 +18,10 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\stage-vmouse-payload.bat\\\"'
         Pop $1
-        StrCmp $1 \"0\" +3
+        StrCmp $1 \"0\" VmousePayloadReady
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not stage the Zako Virtual Mouse files in ProgramData. The installation cannot safely continue.'
         Abort
+        VmousePayloadReady:
         nsExec::ExecToLog \
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
