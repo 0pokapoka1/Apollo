@@ -258,15 +258,29 @@ rem ============================================================================
 :after_existing_vmouse_cleanup
 rem Install certificate to Trusted Root and Trusted Publisher stores
 set "CERTIFICATE=%DIST_DIR%\ZakoVirtualMouse.cer"
+set "INSTALL_RESULT=0"
 if exist "%CERTIFICATE%" (
     echo Installing driver certificate...
     certutil -addstore -f root "%CERTIFICATE%"
+    if errorlevel 1 (
+        echo ERROR: Could not add the Zako certificate to Trusted Root.
+        set "INSTALL_RESULT=53"
+        goto :restart_service
+    )
     certutil -addstore -f TrustedPublisher "%CERTIFICATE%"
+    if errorlevel 1 (
+        echo ERROR: Could not add the Zako certificate to Trusted Publishers.
+        set "INSTALL_RESULT=53"
+        goto :restart_service
+    )
+) else (
+    echo ERROR: The Zako driver certificate is missing from the verified payload.
+    set "INSTALL_RESULT=53"
+    goto :restart_service
 )
 
 rem Create device node and install driver
 echo Installing Virtual Mouse driver...
-set "INSTALL_RESULT=0"
 "%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
 "%NEFCON%" --install-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
 set "INSTALL_RESULT=!ERRORLEVEL!"
