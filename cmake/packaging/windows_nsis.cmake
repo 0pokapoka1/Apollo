@@ -13,6 +13,10 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         # ExecShell 'open' 'https://docs.lizardbyte.dev/projects/sunshine'
         nsExec::ExecToLog 'icacls \\\"$INSTDIR\\\" /reset'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" add'
+        Pop $1
+        StrCmp $1 "0" PathAddDone
+        MessageBox MB_OK|MB_ICONEXCLAMATION 'Apollo could not add its directories to the system PATH. The application can still run, but some integrations may need manual PATH setup.' /SD IDOK
+        PathAddDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\install.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\migrate-config.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\"'
@@ -35,6 +39,11 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
+        Pop $1
+        StrCmp $1 "0" ApolloServiceRemoved
+        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not safely stop and remove its Windows service. The uninstallation will stop here so Windows does not retain a service pointing to files that are about to be deleted. Resolve the service issue and retry.' /SD IDOK
+        Abort
+        ApolloServiceRemoved:
         MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
             nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
             Pop $1
