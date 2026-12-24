@@ -34,7 +34,14 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not install and start its Windows service. The installation will stop rather than leave a partially configured host.' 
         Abort
         ApolloServiceInstalled:
+        IfFileExists "$INSTDIR\\scripts\\autostart-service.bat" 0 NoAutoStart
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
+        Pop $1
+        StrCmp $1 "0" AutoStartConfigured
+        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not enable or start its automatic service startup option. The installation will stop rather than report a configuration that was not applied.'
+        Abort
+        AutoStartConfigured:
+        NoAutoStart:
         NoController:
         ")
 
