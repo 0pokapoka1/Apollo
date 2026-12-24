@@ -547,8 +547,9 @@ namespace platf {
 
   void move_mouse(input_t &input, int deltaX, int deltaY) {
     auto &raw = *(input_raw_t *) input.get();
-    if (raw.vmouse_dev && raw.vmouse_dev->is_available()) {
-      raw.vmouse_dev->move(static_cast<int16_t>(std::clamp(deltaX, -32767, 32767)), static_cast<int16_t>(std::clamp(deltaY, -32767, 32767)));
+    if (raw.vmouse_dev &&
+        raw.vmouse_dev->move(static_cast<int16_t>(std::clamp(deltaX, -32767, 32767)),
+          static_cast<int16_t>(std::clamp(deltaY, -32767, 32767)))) {
       return;
     }
 
