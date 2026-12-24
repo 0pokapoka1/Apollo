@@ -10,9 +10,11 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <thread>
+#include <vector>
 #include <numeric>
 #include <algorithm>
 
