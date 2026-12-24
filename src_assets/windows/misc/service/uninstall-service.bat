@@ -8,7 +8,7 @@ setlocal EnableDelayedExpansion
 rem Preserve the existing ApolloService startup mode before deleting it.
 sc qc ApolloService >nul 2>&1
 if not errorlevel 1 (
-    if not exist "%SERVICE_CONFIG_DIR%\" mkdir "%SERVICE_CONFIG_DIR%"
+    if not exist "!SERVICE_CONFIG_DIR!\" mkdir "!SERVICE_CONFIG_DIR!"
     if errorlevel 1 (
         echo ERROR: Could not create the Apollo service configuration directory.
         exit /b 1
@@ -26,7 +26,7 @@ if not errorlevel 1 (
         sc qc ApolloService | findstr /C:"(DELAYED)" >nul
         if not errorlevel 1 set "CONTENT=2-delayed"
     )
-    >"%SERVICE_CONFIG_FILE%" echo !CONTENT!
+    >"!SERVICE_CONFIG_FILE!" echo !CONTENT!
     if errorlevel 1 (
         echo ERROR: Could not preserve the Apollo service startup mode.
         exit /b 1
