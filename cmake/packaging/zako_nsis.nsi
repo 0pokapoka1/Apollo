@@ -1,4 +1,5 @@
 Unicode true
+!include "LogicLib.nsh"
 RequestExecutionLevel admin
 Name "Zako Virtual Mouse"
 OutFile "Zako-Virtual-Mouse-Setup.exe"
