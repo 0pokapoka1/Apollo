@@ -6,6 +6,14 @@ InstallDir "$PROGRAMFILES64\Apollo"
 ShowInstDetails show
 ShowUninstDetails show
 
+
+Function .onVerifyInstDir
+  IfFileExists "$INSTDIR\\sunshine.exe" valid_apollo_directory
+  MessageBox MB_ICONSTOP "Select the folder where Apollo is installed (sunshine.exe must be present)."
+  Abort
+  valid_apollo_directory:
+FunctionEnd
+
 Page directory
 Page instfiles
 UninstPage uninstConfirm
