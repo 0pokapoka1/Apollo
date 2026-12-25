@@ -23,6 +23,7 @@ rem Stop Apollo service to release HID device handle.
 rem Use sc + taskkill instead of `net stop` to avoid up to 30s SCM blocking.
 echo Stopping Apollo service...
 set "SERVICE_WAS_RUNNING=0"
+set "UNINSTALL_RESULT=0"
 sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
     rem Service exists; check if it's running
@@ -103,7 +104,8 @@ if !REMAINING_AFTER_PNPUTIL! GTR 0 (
 
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain after pnputil cleanup. Keeping Zako files for retry.
-    exit /b 1
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
 )
 
 rem Clean up driver package from DriverStore (locale-independent).
@@ -111,7 +113,8 @@ rem Verify removal rather than reporting success when pnputil leaves a package b
 powershell -NoProfile -Command "$packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing driver package: ' + $package.Name); pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); exit 1 }"
 if errorlevel 1 (
     echo ERROR: Zako DriverStore cleanup did not complete. Keeping Zako files for retry.
-    exit /b 1
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
 )
 
 rem Clean up files
@@ -133,7 +136,7 @@ if "!SERVICE_WAS_RUNNING!"=="1" (
     )
 )
 
-exit /b 0
+exit /b !UNINSTALL_RESULT!
 
 :count_vmouse_devices
 setlocal
