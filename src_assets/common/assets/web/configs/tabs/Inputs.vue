@@ -84,7 +84,7 @@ async function waitForVmouseTask(taskId, action) {
   }
 
   vmouseError.value = 'Zako operation is taking longer than expected. Its task record is retained; refresh this page to check again.'
-  return false
+  return null
 }
 
 async function resumeVmouseTask(taskId, action) {
