@@ -70,8 +70,10 @@ namespace {
     if (!wstr) return "";
     int len = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
     if (len <= 0) return "";
-    std::string result(len - 1, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wstr, -1, result.data(), len, nullptr, nullptr);
+    std::string result(static_cast<size_t>(len), '\0');
+    const int converted = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, result.data(), len, nullptr, nullptr);
+    if (converted <= 0) return "";
+    result.resize(static_cast<size_t>(converted - 1));
     return result;
   }
 
@@ -323,7 +325,28 @@ namespace platf {
           accum_dirty = accum_dx != 0 || accum_dy != 0;
         }
 
-        return sendReportDirect(buttons, dx, dy, 0, 0);
+        if (sendReportDirect(buttons, dx, dy, 0, 0)) {
+          return true;
+        }
+
+        // The snapshot was removed from the accumulator before I/O. Restore it
+        // on failure without overwriting movement that arrived during the write.
+        restore_accumulated(dx, dy);
+        return false;
+      }
+
+      void
+      restore_accumulated(int16_t dx, int16_t dy) {
+        if (dx == 0 && dy == 0) {
+          return;
+        }
+        {
+          std::lock_guard<std::mutex> state_lk(state_mutex);
+          accum_dx += dx;
+          accum_dy += dy;
+          accum_dirty = accum_dx != 0 || accum_dy != 0;
+        }
+        wake_cv.notify_one();
       }
 
       void
@@ -554,10 +577,14 @@ namespace platf {
       // Send reports in the same order as state transitions, but do not hold
       // state_mutex during HID I/O so move() can keep accumulating deltas.
       const bool sent = impl->sendReportDirect(buttons, dx, dy, 0, 0);
-      if (!sent && !release) {
-        // The caller will fall back to SendInput for this press.
-        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
-        impl->buttonState = previous_buttons;
+      if (!sent) {
+        if (!release) {
+          // The caller will fall back to SendInput for this press.
+          std::lock_guard<std::mutex> state_lk(impl->state_mutex);
+          impl->buttonState = previous_buttons;
+        }
+        // Movement included in the failed button report must not be lost.
+        impl->restore_accumulated(dx, dy);
       }
       return sent;
     }

@@ -45,6 +45,8 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         MessageBox MB_ICONSTOP 'Zako driver cleanup failed (exit code $0). Apollo uninstall has been stopped so cleanup can be retried.'
         Abort
         ZakoCleanupDone:
+        Delete \\\"$INSTDIR\\\\scripts\\\\apollo\\\\uninstall-zako.bat\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\apollo\\\"
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
         Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"
