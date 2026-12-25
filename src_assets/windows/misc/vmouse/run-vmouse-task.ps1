@@ -69,6 +69,8 @@ try {
   }
 }
 catch {
+  # Never report process success if persisting the terminal task state failed.
+  if ($exitCode -eq 0) { $exitCode = 1 }
   try { Write-TaskStatus ('failed:' + $exitCode) } catch {}
 }
 finally {
