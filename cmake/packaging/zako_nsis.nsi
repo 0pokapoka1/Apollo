@@ -3,7 +3,6 @@ RequestExecutionLevel admin
 Name "Zako Virtual Mouse"
 OutFile "Zako-Virtual-Mouse-Setup.exe"
 InstallDir "$PROGRAMFILES64\Apollo"
-InstallDirRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Apollo" "InstallLocation"
 ShowInstDetails show
 ShowUninstDetails show
 
