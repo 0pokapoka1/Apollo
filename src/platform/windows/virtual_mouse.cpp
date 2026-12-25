@@ -563,6 +563,11 @@ namespace platf {
 
       bool
       sendReportDirectLocked(uint8_t buttons, int16_t dx, int16_t dy, int8_t sv, int8_t sh) {
+        const auto clear_button_state = [this]() {
+          std::lock_guard<std::mutex> state_lk(state_mutex);
+          buttonState = 0;
+        };
+
         // A movement flush may have captured an older button snapshot before a
         // concurrent press/release. Refresh the state at the serialized send
         // point so an older queued report cannot undo a newer button event.
@@ -583,13 +588,17 @@ namespace platf {
               VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect"sv;
             }
           }
-          if (hDevice == INVALID_HANDLE_VALUE) return false;
+          if (hDevice == INVALID_HANDLE_VALUE) {
+            clear_button_state();
+            return false;
+          }
         }
 
         const auto report = detail::build_output_report(buttons, dx, dy, sv, sh);
         if (!detail::populate_feature_report_buffer(report, feature_report_buffer)) {
           VMOUSE_LOG(error) << "vmouse: Feature report buffer is smaller than the Zako report"sv;
           close();
+          clear_button_state();
           return false;
         }
 
@@ -612,8 +621,8 @@ namespace platf {
           if (detail::should_attempt_immediate_reopen(err) && open()) {
             VMOUSE_LOG(info) << "vmouse: Re-acquired virtual mouse device after disconnect (immediate)"sv;
             // open() allocates a fresh, zeroed buffer. Rebuild the original
-            // report before retrying; otherwise the retry would send an
-            // all-zero report and incorrectly report success.
+            // report before the immediate retry; otherwise the retry would send
+            // an all-zero report and incorrectly report success.
             if (detail::populate_feature_report_buffer(report, feature_report_buffer) &&
                 HidD_SetFeature(
                   hDevice,
@@ -626,6 +635,9 @@ namespace platf {
             close();
             last_reopen_attempt = std::chrono::steady_clock::now();
           }
+          // Neither the original nor reopened device accepted this report.
+          // Never replay its button snapshot after a later reconnect.
+          clear_button_state();
           return false;
         }
 
