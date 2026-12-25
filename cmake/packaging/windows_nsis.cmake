@@ -28,10 +28,15 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
-        # Apollo owns the Zako integration: remove its device nodes and driver package on uninstall.
-        # The Zako script does not remove certificates from Windows certificate stores.
+        # Remove Zako before deleting ApolloService; its script may stop/restart the service.
+        # Abort Apollo uninstall if driver cleanup fails, preserving the retry tools.
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
+        Pop $0
+        StrCmp $0 0 ZakoCleanupDone
+        MessageBox MB_ICONSTOP 'Zako driver cleanup failed (exit code $0). Apollo uninstall has been stopped so cleanup can be retried.'
+        Abort
+        ZakoCleanupDone:
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
         RMDir /r \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\\\"
         Delete \\\"$INSTDIR\\\\tools\\\\nefconw.exe\\\"
