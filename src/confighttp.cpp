@@ -1384,6 +1384,7 @@ namespace confighttp {
     std::ofstream output(directory / (task_id + ".status"), std::ios::binary | std::ios::trunc);
     if (!output) return false;
     output << status << '\n';
+    output.flush();
     return output.good();
   }
 
