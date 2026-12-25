@@ -11,15 +11,15 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_INSTALL_COMMANDS}
         IfSilent +2 0
         # ExecShell 'open' 'https://docs.lizardbyte.dev/projects/sunshine'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\" /reset'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\\" add'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\install.bat\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\migrate-config.bat\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\\"'
-        nsExec::ExecToLog \\
-          'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\\"'
+        nsExec::ExecToLog 'icacls \\\"$INSTDIR\\\" /reset'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" add'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\install.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\migrate-config.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\add-firewall-rule.bat\\\"'
+        nsExec::ExecToLog \
+          'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
         NoController:
         ")
 
@@ -27,27 +27,27 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 # Uninstall service
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\\"'
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\sunshine.exe\\\\" --restore-nvprefs-undo'
-        MessageBox MB_YESNO|MB_ICONQUESTION \\
-            'Do you want to remove Virtual Gamepad?' \\
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
+        MessageBox MB_YESNO|MB_ICONQUESTION \
+            'Do you want to remove Virtual Gamepad?' \
             /SD IDNO IDNO NoGamepad
-            nsExec::ExecToLog \\
-              'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\
-                \\\"$INSTDIR\\\\scripts\\\\uninstall-gamepad.ps1\\\\"'; \\
+            nsExec::ExecToLog \
+              'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \
+                \\\"$INSTDIR\\\\scripts\\\\uninstall-gamepad.ps1\\\"'; \
               skipped if no
         NoGamepad:
-        MessageBox MB_YESNO|MB_ICONQUESTION \\
-            'Do you want to remove SudoVDA Virtual Display Driver?' \\
+        MessageBox MB_YESNO|MB_ICONQUESTION \
+            'Do you want to remove SudoVDA Virtual Display Driver?' \
             /SD IDNO IDNO NoSudoVDA
-            nsExec::ExecToLog '\\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\\"'; skipped if no
+            nsExec::ExecToLog '\\\"$INSTDIR\\\\drivers\\\\sudovda\\\\uninstall.bat\\\"'; skipped if no
         NoSudoVDA:
-        MessageBox MB_YESNO|MB_ICONQUESTION \\
-            'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \\
+        MessageBox MB_YESNO|MB_ICONQUESTION \
+            'Do you want to remove $INSTDIR (this includes the configuration, cover images, and settings)?' \
             /SD IDNO IDNO NoDelete
-            RMDir /r \\\"$INSTDIR\\\\"; skipped if no
-        nsExec::ExecToLog '\\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\\" remove'
+            RMDir /r \\\"$INSTDIR\\\"; skipped if no
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\update-path.bat\\\" remove'
         NoDelete:
         ")
 
@@ -58,17 +58,18 @@ set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
 set(CPACK_NSIS_INSTALLED_ICON_NAME "sunshine.exe")
 set(CPACK_NSIS_CREATE_ICONS_EXTRA
         "${CPACK_NSIS_CREATE_ICONS_EXTRA}
-        SetOutPath '\\$INSTDIR'
-        CreateShortCut '\\$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\${CMAKE_PROJECT_NAME}.lnk' \\
-            '\\$INSTDIR\\\\sunshine.exe' '--shortcut'
+        SetOutPath '\$INSTDIR'
+        CreateShortCut '\$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\${CMAKE_PROJECT_NAME}.lnk' \
+            '\$INSTDIR\\\\sunshine.exe' '--shortcut'
         ")
 set(CPACK_NSIS_DELETE_ICONS_EXTRA
         "${CPACK_NSIS_DELETE_ICONS_EXTRA}
-        Delete '\\$SMPROGRAMS\\\\$MUI_TEMP\\\\${CMAKE_PROJECT_NAME}.lnk'
+        Delete '\$SMPROGRAMS\\\\$MUI_TEMP\\\\${CMAKE_PROJECT_NAME}.lnk'
         ")
 
+# Checking for previous installed versions
 # Upgrade in place: do not uninstall the previous Apollo installation first.
-# This is required so an Apollo update cannot remove separately managed Zako components.
+# This prevents an Apollo update from removing separately managed Zako components.
 set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL "OFF")
 
 # set(CPACK_NSIS_HELP_LINK "https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html")
