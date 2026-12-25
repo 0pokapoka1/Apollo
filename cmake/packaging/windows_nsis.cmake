@@ -52,18 +52,16 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
-            nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\run-vmouse-uninstall.bat\\\"'
-            Pop $1
-            StrCmp $1 0 ZakoChoiceDone
-            MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup could not complete safely. Another Zako task may still be active, or driver cleanup failed. Apollo and its service will be left installed; wait for the task to finish and retry.' /SD IDOK
-            Abort
+            StrCpy $0 'remove'
+            Goto ZakoChoiceSelected
         KeepZako:
             DetailPrint 'Keeping the Zako Virtual Mouse driver and its ProgramData payload.'
-        ZakoChoiceDone:
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
+            StrCpy $0 'keep'
+        ZakoChoiceSelected:
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\run-vmouse-uninstall.bat\\\" $0'
         Pop $1
         StrCmp $1 0 ApolloServiceRemoved
-        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not safely stop and remove its Windows service. The uninstallation will stop here so Windows does not retain a service pointing to files that are about to be deleted. Resolve the service issue and retry.' /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP 'Apollo could not safely finish Zako task synchronization and service removal. The uninstallation will stop before deleting Apollo files. Wait for any active Zako operation to finish and retry.' /SD IDOK
         Abort
         ApolloServiceRemoved:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
