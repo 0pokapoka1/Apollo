@@ -76,6 +76,7 @@ mkdir "%DIST_DIR%"
 copy "%DRIVER_DIR%\*.*" "%DIST_DIR%"
 
 set "SERVICE_WAS_RUNNING=0"
+set "INSTALL_RESULT=0"
 if "!VMOUSE_CLEANUP_REQUIRED!"=="1" goto :cleanup_existing_vmouse
 echo No existing Virtual Mouse device or payload found; skipping legacy cleanup.
 goto :after_existing_vmouse_cleanup
@@ -153,7 +154,10 @@ for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
 call :wait_for_vmouse_removal 20
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
-    echo WARN: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
+    echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain after cleanup.
+    echo Aborting Zako update to avoid installing over an existing device node.
+    set "INSTALL_RESULT=1"
+    goto :restart_apollo_service
 ) else (
     echo All existing device nodes removed.
 )
@@ -184,7 +188,6 @@ if exist "%CERTIFICATE%" (
 
 rem Create device node and install driver
 echo Installing Virtual Mouse driver...
-set "INSTALL_RESULT=0"
 "%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
 "%NEFCON%" --install-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
 set "INSTALL_RESULT=!ERRORLEVEL!"
@@ -213,6 +216,7 @@ rem ============================================================================
 rem  Restart Apollo service if it was running before
 rem ============================================================================
 
+:restart_apollo_service
 if "!SERVICE_WAS_RUNNING!"=="1" (
     sc query ApolloService >nul 2>&1
     if not errorlevel 1 (
