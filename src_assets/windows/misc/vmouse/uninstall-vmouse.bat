@@ -101,15 +101,25 @@ if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     echo WARN: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
 )
 
-rem Clean up driver package from DriverStore (locale-independent)
-powershell -NoProfile -Command "Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet } | ForEach-Object { Write-Host ('Removing driver package: ' + $_.Name); pnputil /delete-driver $_.Name /force | Out-Null }"
+if !REMAINING_AFTER_PNPUTIL! GTR 0 (
+    echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain after pnputil cleanup. Keeping Zako files for retry.
+    exit /b 1
+)
+
+rem Clean up driver package from DriverStore (locale-independent).
+rem Verify removal rather than reporting success when pnputil leaves a package behind.
+powershell -NoProfile -Command "$packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing driver package: ' + $package.Name); pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); exit 1 }"
+if errorlevel 1 (
+    echo ERROR: Zako DriverStore cleanup did not complete. Keeping Zako files for retry.
+    exit /b 1
+)
 
 rem Clean up files
 if exist "%DIST_DIR%" (
     rmdir /S /Q "%DIST_DIR%"
 )
 
-echo Virtual Mouse driver uninstalled.
+echo Virtual Mouse driver uninstalled successfully.
 
 rem Restart Apollo service if it was running before and still exists.
 rem In the full uninstaller flow the service has already been deleted by
