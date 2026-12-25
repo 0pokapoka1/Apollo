@@ -6,6 +6,7 @@ on:
       - feature/zako-clean-rebuild
       - work/zako-independent-installers
       - work/apollo-pairing-recovery
+      - 'update/apollo-*'
   workflow_dispatch:
 
 permissions:
