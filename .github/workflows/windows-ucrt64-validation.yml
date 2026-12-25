@@ -5,6 +5,7 @@ on:
     branches:
       - feature/zako-clean-rebuild
       - work/zako-independent-installers
+      - work/apollo-pairing-recovery
   workflow_dispatch:
 
 permissions:
