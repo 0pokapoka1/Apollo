@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$ScriptPath,
-  [Parameter(Mandatory = $true)][string]$TaskId
+  [Parameter(Mandatory = $true)][string]$TaskId,
+  [string]$ScriptMode = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,8 +24,12 @@ try {
   }
 
   $leaf = [System.IO.Path]::GetFileName($ScriptPath)
-  if ($leaf -notin @('install-vmouse.bat', 'uninstall-vmouse.bat') -or -not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
+  if ($leaf -notin @('install-vmouse.bat', 'uninstall-vmouse.bat', 'uninstall-apollo.bat') -or -not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
     throw 'Invalid or missing Zako management script'
+  }
+  if (($leaf -eq 'uninstall-apollo.bat' -and $ScriptMode -notin @('remove', 'keep')) -or
+      ($leaf -ne 'uninstall-apollo.bat' -and $ScriptMode -ne '')) {
+    throw 'Invalid Zako uninstaller mode'
   }
 
   $mutex = [System.Threading.Mutex]::new($false, 'Global\Apollo-ZakoVirtualMouse-Management')
@@ -45,7 +50,7 @@ try {
     # a Windows service running in session 0.
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
-    $startInfo.Arguments = '/d /s /c ""' + $ScriptPath + '""'
+    $startInfo.Arguments = '/d /s /c ""' + $ScriptPath + '"' + $(if ($ScriptMode) { ' ' + $ScriptMode }) + '"'
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
     $process = [System.Diagnostics.Process]::Start($startInfo)
