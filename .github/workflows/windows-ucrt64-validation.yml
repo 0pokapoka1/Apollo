@@ -27,6 +27,21 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Validate Zako task runner PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "$PWD/src_assets/windows/misc/vmouse/run-vmouse-task.ps1",
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            exit 1
+          }
+
       - name: Set up official Node.js
         uses: actions/setup-node@v4
         with:
