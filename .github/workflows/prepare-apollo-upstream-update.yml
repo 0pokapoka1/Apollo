@@ -1,0 +1,90 @@
+name: Prepare confirmed Apollo upstream update
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_update:
+        description: "Type UPDATE-APOLLO to authorize creating an update candidate"
+        required: true
+        type: string
+      upstream_ref:
+        description: "Apollo upstream branch or tag to merge (for example master or v0.4.6)"
+        required: true
+        default: master
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: apollo-upstream-update
+  cancel-in-progress: false
+
+jobs:
+  prepare-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRM_UPDATE: ${{ inputs.confirm_update }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          if [ "$CONFIRM_UPDATE" != "UPDATE-APOLLO" ]; then
+            echo "::error::Update not authorized. Type UPDATE-APOLLO to continue."
+            exit 1
+          fi
+          if [[ ! "$UPSTREAM_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$UPSTREAM_REF" == -* ]] || [[ "$UPSTREAM_REF" == *".."* ]]; then
+            echo "::error::Invalid upstream ref."
+            exit 1
+          fi
+
+      - name: Checkout current Apollo + Zako integration
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create isolated update candidate and merge upstream
+        id: candidate
+        env:
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          RUN_NUMBER: ${{ github.run_number }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ClassicOldSong/Apollo.git
+          git fetch --no-tags upstream "$UPSTREAM_REF"
+          CANDIDATE="update/apollo-${RUN_NUMBER}"
+          git switch -c "$CANDIDATE"
+          # Merge, never overwrite: Git preserves the existing Apollo + Zako history.
+          # A conflict stops here; no candidate is pushed and no installed build is touched.
+          git merge --no-ff --no-edit FETCH_HEAD
+          git push origin "HEAD:refs/heads/$CANDIDATE"
+          echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
+          echo "source=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Open review pull request (never merge automatically)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE: ${{ steps.candidate.outputs.candidate }}
+          SOURCE_BRANCH: ${{ steps.candidate.outputs.source }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          gh pr create \
+            --base "$SOURCE_BRANCH" \
+            --head "$CANDIDATE" \
+            --title "Review Apollo upstream update: $UPSTREAM_REF" \
+            --body "## Confirmed upstream update candidate
+
+          - Source branch: `$SOURCE_BRANCH`
+          - Upstream: `ClassicOldSong/Apollo@$UPSTREAM_REF`
+          - This candidate was created only after explicit manual confirmation.
+          - Upstream was merged; existing integration commits were not overwritten.
+          - A merge conflict aborts the workflow before a candidate is pushed.
+          - Windows validation runs separately on this candidate branch.
+          - **Nothing is merged into the source branch automatically.**
+          - Review the diff and CI artifact, then approve/merge this PR manually."
