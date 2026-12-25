@@ -602,11 +602,11 @@ namespace platf {
       }
       if (release && raw.zako_button_routes[index]) {
         raw.zako_button_routes[index] = false;
-        if (raw.zako_mouse) {
-          // Do not send an unmatched SendInput release if this press went through Zako.
-          raw.zako_mouse->button(zako_mask[index], true);
+        if (raw.zako_mouse && raw.zako_mouse->button(zako_mask[index], true)) {
+          return;
         }
-        return;
+        // If Zako could not deliver button-up, fall through to SendInput so
+        // the release is not silently lost.
       }
       if (release && raw.sendinput_button_routes[index]) {
         raw.sendinput_button_routes[index] = false;

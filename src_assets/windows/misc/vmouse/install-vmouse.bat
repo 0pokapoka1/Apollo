@@ -62,7 +62,7 @@ rem  installer-ms-devpkey-driverversion-20261109). Exit 2 = same, skip.
 rem ----------------------------------------------------------------------------
 set "VMOUSE_BUNDLED_INF=%DRIVER_DIR%\ZakoVirtualMouse.inf"
 set "VMOUSE_DIST_INF=%DIST_DIR%\ZakoVirtualMouse.inf"
-powershell -NoProfile -Command "try { if (-not (Test-Path -LiteralPath $env:VMOUSE_DIST_INF)) { exit 1 }; $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; Write-Output ('Installed Virtual Mouse driver ' + $have + ', bundled ' + $want); if ([version]$have -eq $want) { exit 2 } else { exit 1 } } catch { exit 1 }"
+powershell -NoProfile -Command "try { $required = @('ZakoVirtualMouse.cat', 'ZakoVirtualMouse.cer', 'ZakoVirtualMouse.dll', 'ZakoVirtualMouse.inf'); if ($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $env:VMOUSE_DIST_INF) $_)) }) { exit 1 }; $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; Write-Output ('Installed Virtual Mouse driver ' + $have + ', bundled ' + $want); if ([version]$have -eq $want) { exit 2 } else { exit 1 } } catch { exit 1 }"
 if %ERRORLEVEL% EQU 2 (
     echo The bundled Virtual Mouse driver version is already active; skipping the reinstall.
     exit /b 0
@@ -218,29 +218,50 @@ if exist "%CERTIFICATE%" (
     certutil -addstore -f TrustedPublisher "%CERTIFICATE%"
 )
 
-rem Create device node and install driver
+rem Create device node and install driver.
 echo Installing Virtual Mouse driver...
 "%NEFCON%" --create-device-node --hardware-id Root\ZakoVirtualMouse --class-name HIDClass --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
-"%NEFCON%" --install-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
 set "INSTALL_RESULT=!ERRORLEVEL!"
-if not "!INSTALL_RESULT!"=="0" (
-    echo nefcon install failed with error !INSTALL_RESULT!, trying pnputil fallback...
-    pnputil /add-driver "%DIST_DIR%\ZakoVirtualMouse.inf" /install
+if "!INSTALL_RESULT!"=="0" (
+    "%NEFCON%" --install-driver --inf-path "%DIST_DIR%\ZakoVirtualMouse.inf"
     set "INSTALL_RESULT=!ERRORLEVEL!"
+    if not "!INSTALL_RESULT!"=="0" (
+        echo nefcon driver install failed with error !INSTALL_RESULT!, trying pnputil fallback...
+        pnputil /add-driver "%DIST_DIR%\ZakoVirtualMouse.inf" /install
+        set "INSTALL_RESULT=!ERRORLEVEL!"
+    )
+)
+
+rem Verify the actual PnP device, status, and active driver version before success.
+if "!INSTALL_RESULT!"=="0" (
+    powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $line = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $line) { throw 'Bundled INF has no DriverVer' }; $want = [version](($line.Line -split ',')[-1].Trim()); for ($attempt = 0; $attempt -lt 20; $attempt++) { $devices = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }); if ($devices.Count -eq 1 -and $devices[0].Status -eq 'OK') { $versionProperty = Get-PnpDeviceProperty -InstanceId $devices[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction SilentlyContinue; if ($versionProperty -and [version]$versionProperty.Data -eq $want) { exit 0 } }; Start-Sleep -Milliseconds 500 }; throw 'Windows did not enumerate exactly one healthy Zako device with the bundled driver version' } catch { [Console]::Error.WriteLine($_); exit 1 }"
+    if errorlevel 1 (
+        echo ERROR: Windows did not confirm a healthy Zako device with the bundled driver version.
+        set "INSTALL_RESULT=1"
+    )
 )
 
 if "!INSTALL_RESULT!"=="0" (
-    echo Virtual Mouse driver installation completed successfully!
+    echo Virtual Mouse driver installation and PnP verification completed successfully!
 ) else (
-    echo Virtual Mouse driver installation failed with error !INSTALL_RESULT!
+    echo Virtual Mouse driver installation or verification failed with error !INSTALL_RESULT!
     echo Recent SetupAPI lines for ZakoVirtualMouse:
     powershell -NoProfile -Command "Select-String -Path ($env:SystemRoot + '\INF\setupapi.dev.log') -Pattern 'ZakoVirtualMouse','Root\\ZakoVirtualMouse','ROOT\\HIDCLASS' -CaseSensitive:$false -ErrorAction SilentlyContinue | Select-Object -Last 100 | ForEach-Object { $_.Line }"
-    echo Rolling back: removing device node...
+    echo Rolling back: removing device node and DriverStore package...
     "%NEFCON%" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
     for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
         "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
         echo Removing rollback device: %%d
         pnputil /remove-device "%%d" >nul 2>&1
+    )
+    call :wait_for_vmouse_removal 20
+    call :count_vmouse_devices ROLLBACK_REMAINING
+    if !ROLLBACK_REMAINING! GTR 0 (
+        echo WARNING: !ROLLBACK_REMAINING! Zako device node^(s^) remain after rollback.
+    )
+    powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { throw ('Rollback left ' + $remaining.Count + ' Zako DriverStore package(s)') }; exit 0 } catch { [Console]::Error.WriteLine($_); exit 1 }"
+    if errorlevel 1 (
+        echo WARNING: Rollback could not remove every Zako DriverStore package. Keep the installer files for retry.
     )
 )
 

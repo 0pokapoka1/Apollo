@@ -148,6 +148,10 @@ namespace platf {
     struct device_t::impl_t {
       HANDLE hDevice = INVALID_HANDLE_VALUE;
 
+      // Serialize HID report order independently from state updates. This prevents
+      // an older flush snapshot from overwriting a newer button/scroll report.
+      std::mutex report_mutex;
+
       // Shared state for accumulated mouse deltas and current button state.
       std::mutex state_mutex;
       std::condition_variable wake_cv;
@@ -297,31 +301,26 @@ namespace platf {
       }
 
       bool
-      take_accumulated_report(
-        uint8_t &buttons,
-        int16_t &dx,
-        int16_t &dy) {
-        std::lock_guard<std::mutex> lk(state_mutex);
-        if (!accum_dirty) {
-          return false;
-        }
-
-        buttons = buttonState;
-        dx = clamp_relative_delta(accum_dx);
-        dy = clamp_relative_delta(accum_dy);
-        accum_dx = 0;
-        accum_dy = 0;
-        accum_dirty = false;
-        return true;
-      }
-
-      bool
       flush_accumulated() {
+        // Keep reports ordered while allowing move() to continue accumulating
+        // deltas during the HID write.
+        std::lock_guard<std::mutex> report_lk(report_mutex);
         uint8_t buttons;
         int16_t dx;
         int16_t dy;
-        if (!take_accumulated_report(buttons, dx, dy)) {
-          return false;
+        {
+          std::lock_guard<std::mutex> state_lk(state_mutex);
+          if (!accum_dirty) {
+            return false;
+          }
+
+          buttons = buttonState;
+          dx = clamp_relative_delta(accum_dx);
+          dy = clamp_relative_delta(accum_dy);
+          // Preserve any amount beyond one HID report instead of dropping it.
+          accum_dx -= dx;
+          accum_dy -= dy;
+          accum_dirty = accum_dx != 0 || accum_dy != 0;
         }
 
         return sendReportDirect(buttons, dx, dy, 0, 0);
@@ -530,49 +529,45 @@ namespace platf {
 
     bool
     device_t::button(uint8_t button_mask, bool release) {
+      std::lock_guard<std::mutex> report_lk(impl->report_mutex);
       uint8_t buttons;
+      uint8_t previous_buttons;
       int16_t dx = 0;
       int16_t dy = 0;
 
-      // Keep the state lock through the HID send so the flush thread cannot
-      // publish a press that must be rolled back when this send fails.
-      std::lock_guard<std::mutex> lk(impl->state_mutex);
-      const auto previous_buttons = impl->buttonState;
-      impl->buttonState = detail::apply_button_transition(impl->buttonState, button_mask, release);
-      buttons = impl->buttonState;
+      {
+        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
+        previous_buttons = impl->buttonState;
+        impl->buttonState = detail::apply_button_transition(impl->buttonState, button_mask, release);
+        buttons = impl->buttonState;
 
-      if (impl->accum_dirty) {
-        dx = clamp_relative_delta(impl->accum_dx);
-        dy = clamp_relative_delta(impl->accum_dy);
-        impl->accum_dx = 0;
-        impl->accum_dy = 0;
-        impl->accum_dirty = false;
+        if (impl->accum_dirty) {
+          dx = clamp_relative_delta(impl->accum_dx);
+          dy = clamp_relative_delta(impl->accum_dy);
+          // Preserve any amount beyond one HID report for the flush thread.
+          impl->accum_dx -= dx;
+          impl->accum_dy -= dy;
+          impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
+        }
       }
 
-      // Single combined report: a HID mouse input report carries buttons +
-      // movement together, so we don't need a separate button-only follow-up.
-      // If movement was pending, fold it into this same report.
-      //
-      // Note: on send failure we do NOT re-queue dx/dy. The handle teardown
-      // path inside sendReportDirect already attempts an immediate reopen +
-      // resend, so a single dropped delta is rare. Re-queuing under the
-      // state_mutex here would also race with movement that arrived between
-      // the take above and the failure, producing out-of-order accumulation.
+      // Send reports in the same order as state transitions, but do not hold
+      // state_mutex during HID I/O so move() can keep accumulating deltas.
       const bool sent = impl->sendReportDirect(buttons, dx, dy, 0, 0);
-      // A failed press is routed through SendInput by the caller. Roll back
-      // the tentative Zako bit so a later movement report cannot press it again.
-      // Keep a failed release cleared so a later Zako report can retry it.
       if (!sent && !release) {
+        // The caller will fall back to SendInput for this press.
+        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
         impl->buttonState = previous_buttons;
       }
-      return sent;;
+      return sent;
     }
 
     bool
     device_t::scroll(int8_t distance) {
+      std::lock_guard<std::mutex> report_lk(impl->report_mutex);
       uint8_t buttons;
       {
-        std::lock_guard<std::mutex> lk(impl->state_mutex);
+        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
         buttons = impl->buttonState;
       }
       return impl->sendReportDirect(buttons, 0, 0, distance, 0);
@@ -580,9 +575,10 @@ namespace platf {
 
     bool
     device_t::hscroll(int8_t distance) {
+      std::lock_guard<std::mutex> report_lk(impl->report_mutex);
       uint8_t buttons;
       {
-        std::lock_guard<std::mutex> lk(impl->state_mutex);
+        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
         buttons = impl->buttonState;
       }
       return impl->sendReportDirect(buttons, 0, 0, 0, distance);
@@ -591,8 +587,9 @@ namespace platf {
     bool
     device_t::send_report(uint8_t buttons, int16_t delta_x, int16_t delta_y,
       int8_t scroll_v, int8_t scroll_h) {
+      std::lock_guard<std::mutex> report_lk(impl->report_mutex);
       {
-        std::lock_guard<std::mutex> lk(impl->state_mutex);
+        std::lock_guard<std::mutex> state_lk(impl->state_mutex);
         impl->buttonState = buttons;
       }
       return impl->sendReportDirect(buttons, delta_x, delta_y, scroll_v, scroll_h);

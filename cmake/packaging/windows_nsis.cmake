@@ -20,6 +20,15 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
+        # Migrate files bundled by older Apollo releases without touching a separately installed Zako package or its driver.
+        IfFileExists \\\"$INSTDIR\\\\uninstall-zako.exe\\\" ApolloLegacyZakoFilesDone
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"
+        RMDir /r \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\vmouse\\\"
+        Delete \\\"$INSTDIR\\\\tools\\\\nefconw.exe\\\"
+        RMDir /r \\\"$INSTDIR\\\\tools\\\\vmouse\\\"
+        ApolloLegacyZakoFilesDone:
         NoController:
         ")
 
