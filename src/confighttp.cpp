@@ -1344,6 +1344,35 @@ namespace confighttp {
     return true;
   }
 
+  // Bound the lifetime of completed task records without ever removing a
+  // pending record that a page may still need to resume after a service restart.
+  void prune_vmouse_task_statuses() {
+    const auto directory = vmouse_task_directory();
+    if (directory.empty()) return;
+
+    const auto cutoff = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+    std::error_code ec;
+    fs::directory_iterator entry(directory, ec);
+    const fs::directory_iterator end;
+    while (!ec && entry != end) {
+      const auto path = entry->path();
+      if (entry->is_regular_file(ec) && !ec && path.extension() == L".status") {
+        const auto modified = entry->last_write_time(ec);
+        if (!ec && modified < cutoff) {
+          std::ifstream input(path, std::ios::binary);
+          std::string status;
+          if (input && std::getline(input, status) &&
+              (status == "success" || status.rfind("failed:", 0) == 0)) {
+            std::error_code remove_error;
+            fs::remove(path, remove_error);
+          }
+        }
+      }
+      ec.clear();
+      entry.increment(ec);
+    }
+  }
+
   bool write_vmouse_task_status(const std::string &task_id, const std::string &status) {
     if (!valid_vmouse_task_id(task_id)) return false;
     const auto directory = vmouse_task_directory();
@@ -1498,6 +1527,7 @@ namespace confighttp {
   // the request handler is no longer holding up the service shutdown path.
   void queue_vmouse_script(resp_https_t response, const wchar_t *script_name, const char *operation_name) {
     const std::string task_id = uuid_util::uuid_t::generate().string();
+    prune_vmouse_task_statuses();
     if (!write_vmouse_task_status(task_id, "pending")) {
       nlohmann::json failure;
       failure["status"] = false;
