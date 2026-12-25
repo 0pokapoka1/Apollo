@@ -81,24 +81,24 @@ echo No existing Virtual Mouse device or payload found; skipping legacy cleanup.
 goto :after_existing_vmouse_cleanup
 
 rem ============================================================================
-rem  Stop Sunshine service to release HID device handle
+rem  Stop Apollo service to release HID device handle
 rem ============================================================================
 
 :cleanup_existing_vmouse
 rem Use sc + taskkill (non-blocking) instead of `net stop`, which can block
 rem for up to 30 seconds on a stuck stop handler.
-echo Stopping Sunshine service...
-sc query SunshineService >nul 2>&1
+echo Stopping Apollo service...
+sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
-    sc query SunshineService | find /I "RUNNING" >nul 2>&1
+    sc query ApolloService | find /I "RUNNING" >nul 2>&1
     if not errorlevel 1 (
         set "SERVICE_WAS_RUNNING=1"
-        sc stop SunshineService >nul 2>&1
+        sc stop ApolloService >nul 2>&1
     )
     taskkill /f /im sunshinesvc.exe >nul 2>&1
-    echo Sunshine service stopped.
+    echo Apollo service stopped.
 ) else (
-    echo Sunshine service not installed, OK.
+    echo Apollo service not installed, OK.
 )
 
 rem ============================================================================
@@ -210,14 +210,14 @@ if "!INSTALL_RESULT!"=="0" (
 )
 
 rem ============================================================================
-rem  Restart Sunshine service if it was running before
+rem  Restart Apollo service if it was running before
 rem ============================================================================
 
 if "!SERVICE_WAS_RUNNING!"=="1" (
-    sc query SunshineService >nul 2>&1
+    sc query ApolloService >nul 2>&1
     if not errorlevel 1 (
-        echo Restarting Sunshine service...
-        sc start SunshineService >nul 2>&1
+        echo Restarting Apollo service...
+        sc start ApolloService >nul 2>&1
     )
 )
 
