@@ -42,9 +42,18 @@ Section "Install Zako Virtual Mouse"
 SectionEnd
 
 Section "Uninstall"
-  IfFileExists "$INSTDIR\scripts\vmouse\uninstall-vmouse.bat" 0 +3
+  IfFileExists "$INSTDIR\scripts\vmouse\uninstall-vmouse.bat" zako_uninstall_script_found zako_uninstall_script_missing
+  zako_uninstall_script_found:
     DetailPrint "Removing Zako device and driver package..."
     ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\scripts\vmouse\uninstall-vmouse.bat""' $0
+    IntCmp $0 0 zako_uninstall_success zako_uninstall_failure zako_uninstall_failure
+  zako_uninstall_failure:
+    MessageBox MB_ICONSTOP "Zako driver removal failed (exit code $0). Files have been kept so cleanup can be retried."
+    Abort
+  zako_uninstall_script_missing:
+    MessageBox MB_ICONSTOP "Zako uninstaller script is missing. No Zako files were removed."
+    Abort
+  zako_uninstall_success:
   Delete "$INSTDIR\scripts\vmouse\install-vmouse.bat"
   RMDir /r "$INSTDIR\scripts\vmouse\driver"
   Delete "$INSTDIR\tools\nefconw.exe"
