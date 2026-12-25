@@ -26,7 +26,7 @@ try {
     throw 'Invalid or missing Zako management script'
   }
 
-  $mutex = New-Object System.Threading.Mutex($false, 'Global\Apollo-ZakoVirtualMouse-Management')
+  $mutex = [System.Threading.Mutex]::new($false, 'Global\Apollo-ZakoVirtualMouse-Management')
   try {
     $ownsMutex = $mutex.WaitOne(0)
   }
@@ -37,10 +37,9 @@ try {
   if (-not $ownsMutex) {
     $exitCode = 91
     Write-TaskStatus ('failed:' + $exitCode)
-    exit $exitCode
   }
-
-  & $env:ComSpec /d /s /c ('"' + $ScriptPath + '"')
+  else {
+    & $env:ComSpec /d /s /c ('""' + $ScriptPath + '""')
   $exitCode = $LASTEXITCODE
   if ($null -eq $exitCode) { $exitCode = 1 }
   if ($exitCode -eq 0) {
@@ -49,11 +48,9 @@ try {
   else {
     Write-TaskStatus ('failed:' + $exitCode)
   }
-  exit $exitCode
 }
 catch {
   try { Write-TaskStatus ('failed:' + $exitCode) } catch {}
-  exit $exitCode
 }
 finally {
   if ($ownsMutex -and $null -ne $mutex) {
@@ -61,3 +58,5 @@ finally {
   }
   if ($null -ne $mutex) { $mutex.Dispose() }
 }
+
+exit $exitCode
