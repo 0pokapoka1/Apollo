@@ -485,27 +485,43 @@ namespace platf {
           if (HidD_GetAttributes(h, &attrs)) {
             HIDP_CAPS caps;
             if (query_caps(h, caps) && is_vmouse_device(attrs, caps)) {
-              // Allocate the report buffer before adopting the HID handle.
-              // If allocation fails, close this candidate and keep enumeration
-              // state consistent instead of leaking a handle or propagating
-              // an exception out of the input/reconnect thread.
-              std::vector<uint8_t> report_buffer;
-              try {
-                report_buffer.assign(caps.FeatureReportByteLength, 0);
-              }
-              catch (const std::bad_alloc &) {
-                VMOUSE_LOG(error) << "vmouse: Could not allocate HID feature report buffer"sv;
-                CloseHandle(h);
-                continue;
-              }
+              // The first handle is intentionally opened with zero access so
+              // we can inspect HID attributes without requiring write access.
+              // HidD_SetFeature requires a writable handle, so acquire a
+              // second handle with GENERIC_WRITE before adopting the device.
+              HANDLE write_handle = CreateFileW(
+                detail->DevicePath,
+                GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                NULL,
+                OPEN_EXISTING,
+                0,
+                NULL);
 
-              hDevice = h;
-              feature_report_buffer = std::move(report_buffer);
-              found = true;
+              if (write_handle != INVALID_HANDLE_VALUE) {
+                // Allocate the report buffer before adopting the writable HID
+                // handle. Keep the inspection handle for the common cleanup
+                // below; only the writable handle becomes hDevice.
+                std::vector<uint8_t> report_buffer;
+                try {
+                  report_buffer.assign(caps.FeatureReportByteLength, 0);
+                }
+                catch (const std::bad_alloc &) {
+                  VMOUSE_LOG(error) << "vmouse: Could not allocate HID feature report buffer"sv;
+                  CloseHandle(write_handle);
+                  CloseHandle(h);
+                  continue;
+                }
 
-              VMOUSE_LOG(info) << "vmouse: Found virtual mouse device at "sv
-                               << wide_to_utf8(detail->DevicePath);
-              break;
+                hDevice = write_handle;
+                feature_report_buffer = std::move(report_buffer);
+                found = true;
+
+                VMOUSE_LOG(info) << "vmouse: Found virtual mouse device at "sv
+                                 << wide_to_utf8(detail->DevicePath);
+                // The inspection handle is closed by the common cleanup
+                // immediately after this candidate block.
+              }
             }
           }
 
