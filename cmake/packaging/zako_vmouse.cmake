@@ -39,10 +39,11 @@ file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/scripts/vmouse/driver" "${CMAKE_BINARY_
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../../src_assets/windows/misc/vmouse/install-vmouse.bat" "${CMAKE_BINARY_DIR}/scripts/vmouse/install-vmouse.bat" COPYONLY)
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../../src_assets/windows/misc/vmouse/uninstall-vmouse.bat" "${CMAKE_BINARY_DIR}/scripts/vmouse/uninstall-vmouse.bat" COPYONLY)
 configure_file("${CMAKE_CURRENT_LIST_DIR}/../../src_assets/windows/misc/vmouse/stage-vmouse-payload.bat" "${CMAKE_BINARY_DIR}/scripts/vmouse/stage-vmouse-payload.bat" COPYONLY)
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../../src_assets/windows/misc/vmouse/run-vmouse-task.bat" "${CMAKE_BINARY_DIR}/scripts/vmouse/run-vmouse-task.bat" COPYONLY)
 file(COPY "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cat" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cer" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.dll" DESTINATION "${CMAKE_BINARY_DIR}/scripts/vmouse/driver")
 configure_file("${NEFCON_EXE}" "${CMAKE_BINARY_DIR}/tools/nefconw.exe" COPYONLY)
 
-install(FILES "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/install-vmouse.bat" "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/uninstall-vmouse.bat" "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/stage-vmouse-payload.bat" DESTINATION "scripts/vmouse" COMPONENT vmouse)
+install(FILES "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/install-vmouse.bat" "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/uninstall-vmouse.bat" "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/stage-vmouse-payload.bat" "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/run-vmouse-task.bat" DESTINATION "scripts/vmouse" COMPONENT vmouse)
 install(FILES "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.inf" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cat" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.cer" "${ZAKO_VMOUSE_DIR}/ZakoVirtualMouse.dll" DESTINATION "scripts/vmouse/driver" COMPONENT vmouse)
 install(FILES "${NEFCON_EXE}" DESTINATION "tools" COMPONENT vmouse)
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/licenses/zako-virtual-mouse/LICENSE" DESTINATION "licenses/zako-virtual-mouse" COMPONENT vmouse)
