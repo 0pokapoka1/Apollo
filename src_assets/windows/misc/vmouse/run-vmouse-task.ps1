@@ -44,7 +44,7 @@ try {
     # relies on ShellExecute/file associations, which are not dependable for
     # a Windows service running in session 0.
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = Join-Path $env:SystemRoot 'System32\\cmd.exe'
+    $startInfo.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
     $startInfo.Arguments = '/d /s /c ""' + $ScriptPath + '""'
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
