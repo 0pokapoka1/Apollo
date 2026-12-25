@@ -456,6 +456,13 @@ namespace platf {
     bool zako_button_routes[5] {};
     bool sendinput_button_routes[5] {};
 
+    // Windows wheel distances use WHEEL_DELTA (120) per notch, while Zako
+    // HID reports use signed notch units. Keep sub-notch deltas until a full
+    // notch is available, matching Foundation's established behavior.
+    std::mutex zako_scroll_mutex;
+    int32_t zako_vscroll_accum {};
+    int32_t zako_hscroll_accum {};
+
     decltype(CreateSyntheticPointerDevice) *fnCreateSyntheticPointerDevice;
     decltype(InjectSyntheticPointerInput) *fnInjectSyntheticPointerInput;
     decltype(DestroySyntheticPointerDevice) *fnDestroySyntheticPointerDevice;
@@ -602,11 +609,11 @@ namespace platf {
       }
       if (release && raw.zako_button_routes[index]) {
         raw.zako_button_routes[index] = false;
-        if (raw.zako_mouse) {
-          // Do not send an unmatched SendInput release if this press went through Zako.
-          raw.zako_mouse->button(zako_mask[index], true);
+        if (raw.zako_mouse && raw.zako_mouse->button(zako_mask[index], true)) {
+          return;
         }
-        return;
+        // If Zako could not deliver button-up, fall through to SendInput so
+        // the release is not silently lost.
       }
       if (release && raw.sendinput_button_routes[index]) {
         raw.sendinput_button_routes[index] = false;
@@ -642,16 +649,30 @@ namespace platf {
   void scroll(input_t &input, int distance) {
     auto &raw = *(input_raw_t *) input.get();
     if (config::input.mouse_mode == "zako" && raw.zako_mouse && raw.zako_mouse->is_available()) {
-      int remaining = distance;
-      while (remaining != 0) {
-        const auto part = static_cast<int8_t>(std::clamp(remaining, -127, 127));
-        if (!raw.zako_mouse->scroll(part)) {
+      std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
+      raw.zako_vscroll_accum += distance;
+      bool fallback_to_sendinput = false;
+      while (raw.zako_vscroll_accum <= -WHEEL_DELTA ||
+             raw.zako_vscroll_accum >= WHEEL_DELTA) {
+        const auto notches = std::clamp(
+          raw.zako_vscroll_accum / WHEEL_DELTA,
+          -127,
+          127);
+        if (!raw.zako_mouse->scroll(static_cast<int8_t>(notches))) {
+          // Preserve the unsent wheel distance through SendInput, but do not
+          // replay stale fractional HID deltas after the fallback.
+          distance = raw.zako_vscroll_accum;
+          raw.zako_vscroll_accum = 0;
+          fallback_to_sendinput = true;
           break;
         }
-        remaining -= part;
+        raw.zako_vscroll_accum -= notches * WHEEL_DELTA;
       }
-      if (remaining == 0) return;
-      distance = remaining;
+      if (!fallback_to_sendinput) return;
+      // A failed HID report left a nonzero remainder to be delivered below.
+    } else {
+      std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
+      raw.zako_vscroll_accum = 0;
     }
     INPUT i {};
     i.type = INPUT_MOUSE;
@@ -663,16 +684,27 @@ namespace platf {
   void hscroll(input_t &input, int distance) {
     auto &raw = *(input_raw_t *) input.get();
     if (config::input.mouse_mode == "zako" && raw.zako_mouse && raw.zako_mouse->is_available()) {
-      int remaining = distance;
-      while (remaining != 0) {
-        const auto part = static_cast<int8_t>(std::clamp(remaining, -127, 127));
-        if (!raw.zako_mouse->hscroll(part)) {
+      std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
+      raw.zako_hscroll_accum += distance;
+      bool fallback_to_sendinput = false;
+      while (raw.zako_hscroll_accum <= -WHEEL_DELTA ||
+             raw.zako_hscroll_accum >= WHEEL_DELTA) {
+        const auto notches = std::clamp(
+          raw.zako_hscroll_accum / WHEEL_DELTA,
+          -127,
+          127);
+        if (!raw.zako_mouse->hscroll(static_cast<int8_t>(notches))) {
+          distance = raw.zako_hscroll_accum;
+          raw.zako_hscroll_accum = 0;
+          fallback_to_sendinput = true;
           break;
         }
-        remaining -= part;
+        raw.zako_hscroll_accum -= notches * WHEEL_DELTA;
       }
-      if (remaining == 0) return;
-      distance = remaining;
+      if (!fallback_to_sendinput) return;
+    } else {
+      std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
+      raw.zako_hscroll_accum = 0;
     }
     INPUT i {};
     i.type = INPUT_MOUSE;

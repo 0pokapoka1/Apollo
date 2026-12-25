@@ -19,24 +19,25 @@ if not exist "%NEFCON%" (
     set "NEFCON=%ROOT_DIR%\tools\vdd\nefconw.exe"
 )
 
-rem Stop Sunshine service to release HID device handle.
+rem Stop Apollo service to release HID device handle.
 rem Use sc + taskkill instead of `net stop` to avoid up to 30s SCM blocking.
-echo Stopping Sunshine service...
+echo Stopping Apollo service...
 set "SERVICE_WAS_RUNNING=0"
-sc query SunshineService >nul 2>&1
+set "UNINSTALL_RESULT=0"
+sc query ApolloService >nul 2>&1
 if not errorlevel 1 (
     rem Service exists; check if it's running
-    sc query SunshineService | find /I "RUNNING" >nul 2>&1
+    sc query ApolloService | find /I "RUNNING" >nul 2>&1
     if not errorlevel 1 (
         set "SERVICE_WAS_RUNNING=1"
-        sc stop SunshineService >nul 2>&1
+        sc stop ApolloService >nul 2>&1
     )
     rem Force-kill the service binary so it releases the HID handle quickly.
     taskkill /f /im sunshinesvc.exe >nul 2>&1
     timeout /t 1 /nobreak >nul 2>&1
-    echo Sunshine service stopped.
+    echo Apollo service stopped.
 ) else (
-    echo Sunshine service not installed, OK.
+    echo Apollo service not installed, OK.
 )
 
 if not exist "%NEFCON%" goto skip_nefcon_uninstall
@@ -86,11 +87,12 @@ rem This catches ghost devices that nefcon may fail to handle
 echo Checking for remaining Virtual Mouse devices...
 set "PNPUTIL_REMOVED=0"
 for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
-    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
+    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
     echo Removing remaining device: %%d
     pnputil /remove-device "%%d" >nul 2>&1
     set /a PNPUTIL_REMOVED+=1
 )
+call :wait_for_vmouse_removal 20
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
 if !PNPUTIL_REMOVED! GTR 0 (
     echo Removed !PNPUTIL_REMOVED! remaining device^(s^) via pnputil.
@@ -98,37 +100,64 @@ if !PNPUTIL_REMOVED! GTR 0 (
     echo No remaining devices found.
 )
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
-    echo WARN: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
+    echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain after pnputil cleanup. Keeping Zako files for retry.
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
 )
 
-rem Clean up driver package from DriverStore (locale-independent)
-powershell -NoProfile -Command "Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet } | ForEach-Object { Write-Host ('Removing driver package: ' + $_.Name); pnputil /delete-driver $_.Name /force | Out-Null }"
+rem Clean up driver package from DriverStore (locale-independent).
+rem Verify removal rather than reporting success when pnputil leaves a package behind.
+powershell -NoProfile -Command "$packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing driver package: ' + $package.Name); pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { Write-Error ('DriverStore still contains ' + $remaining.Count + ' Zako package(s).'); exit 1 }"
+if errorlevel 1 (
+    echo ERROR: Zako DriverStore cleanup did not complete. Keeping Zako files for retry.
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
+)
 
 rem Clean up files
 if exist "%DIST_DIR%" (
     rmdir /S /Q "%DIST_DIR%"
 )
+if exist "%DIST_DIR%" (
+    echo ERROR: Zako staging files remain at "%DIST_DIR%". Keeping cleanup tools for retry.
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
+)
 
-echo Virtual Mouse driver uninstalled.
+echo Virtual Mouse driver uninstalled successfully.
 
-rem Restart Sunshine service if it was running before and still exists.
+:finish_uninstall
+rem Restart Apollo service if it was running before and still exists.
 rem In the full uninstaller flow the service has already been deleted by
 rem uninstall-service.bat, so this only matters when the script is run
 rem standalone (e.g. user-initiated driver reset).
 if "!SERVICE_WAS_RUNNING!"=="1" (
-    sc query SunshineService >nul 2>&1
+    sc query ApolloService >nul 2>&1
     if not errorlevel 1 (
-        echo Restarting Sunshine service...
-        sc start SunshineService >nul 2>&1
+        echo Restarting Apollo service...
+        sc start ApolloService >nul 2>&1
     )
 )
 
-exit /b 0
+exit /b !UNINSTALL_RESULT!
+
+:wait_for_vmouse_removal
+setlocal enabledelayedexpansion
+set "MAX_POLLS=%~1"
+for /l %%P in (1,1,!MAX_POLLS!) do (
+    call :count_vmouse_devices REMAINING_VIRTUAL_MOUSE_DEVICES
+    if !REMAINING_VIRTUAL_MOUSE_DEVICES! LEQ 0 goto :vmouse_removed
+    powershell -NoProfile -Command "Start-Sleep -Milliseconds 250"
+)
+endlocal & exit /b 1
+
+:vmouse_removed
+endlocal & exit /b 0
 
 :count_vmouse_devices
 setlocal
 set "COUNT=0"
 for /f %%C in ('powershell -NoProfile -Command ^
-    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
+    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
 endlocal & set "%~1=%COUNT%"
 exit /b 0

@@ -19,9 +19,16 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         nsExec::ExecToLog \
           'powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\\"$INSTDIR\\\\scripts\\\\install-gamepad.ps1\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\install-service.bat\\\"'
-        # Install the Zako virtual mouse after the Apollo service is registered.
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"'
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\autostart-service.bat\\\"'
+        # Migrate files bundled by older Apollo releases without touching a separately installed Zako package or its driver.
+        IfFileExists \\\"$INSTDIR\\\\uninstall-zako.exe\\\" ApolloLegacyZakoFilesDone
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"
+        RMDir /r \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\vmouse\\\"
+        Delete \\\"$INSTDIR\\\\tools\\\\nefconw.exe\\\"
+        RMDir /r \\\"$INSTDIR\\\\tools\\\\vmouse\\\"
+        ApolloLegacyZakoFilesDone:
         NoController:
         ")
 
@@ -30,10 +37,24 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
+        # Remove Zako before deleting ApolloService; its script may stop/restart the service.
+        # Abort Apollo uninstall if driver cleanup fails, preserving the retry tools.
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\apollo\\\\uninstall-zako.bat\\\"'
+        Pop $0
+        StrCmp $0 0 ZakoCleanupDone
+        MessageBox MB_ICONSTOP 'Zako driver cleanup failed (exit code $0). Apollo uninstall has been stopped so cleanup can be retried.'
+        Abort
+        ZakoCleanupDone:
+        Delete \\\"$INSTDIR\\\\scripts\\\\apollo\\\\uninstall-zako.bat\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\apollo\\\"
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
-        # Apollo owns the Zako integration: remove its device nodes and driver package on uninstall.
-        # The Zako script does not remove certificates from Windows certificate stores.
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"
+        RMDir /r \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\vmouse\\\"
+        Delete \\\"$INSTDIR\\\\tools\\\\nefconw.exe\\\"
+        Delete \\\"$INSTDIR\\\\uninstall-zako.exe\\\"
+        DeleteRegKey HKLM Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\ZakoVirtualMouse
         nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
         MessageBox MB_YESNO|MB_ICONQUESTION \
             'Do you want to remove Virtual Gamepad?' \

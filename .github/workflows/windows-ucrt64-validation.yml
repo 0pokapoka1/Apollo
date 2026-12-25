@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/zako-clean-rebuild
+      - work/zako-independent-installers
   workflow_dispatch:
 
 permissions:
@@ -82,14 +83,41 @@ jobs:
       - name: Build Apollo
         run: cmake --build build --parallel
 
+      - name: Build standalone Zako installer
+        shell: msys2 {0}
+        run: pwsh -File ./cmake/packaging/build-zako-installer.ps1
+
       - name: Build NSIS installer
         run: cpack -G NSIS --config ./build/CPackConfig.cmake
+
+      - name: Show NSIS failure log
+        if: failure()
+        shell: pwsh
+        run: |
+          $log = "build/cpack_artifacts/_CPack_Packages/win64/NSIS/NSISOutput.log"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "NSISOutput.log not found"; Get-ChildItem build/cpack_artifacts -Recurse -Filter NSISOutput.log | ForEach-Object { Write-Host $_.FullName; Get-Content $_.FullName } }
+
+      - name: Verify installer outputs
+        shell: pwsh
+        run: |
+          $required = @(
+            "build/cpack_artifacts/Apollo.exe",
+            "build/zako-package/Zako-Virtual-Mouse-Setup.exe"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Required installer output is missing: $path"
+            }
+            $file = Get-Item -LiteralPath $path
+            if ($file.Length -le 0) { throw "Installer output is empty: $path" }
+            Write-Host "$($file.FullName) ($($file.Length) bytes)"
+          }
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: Apollo-Windows-NSIS
           path: |
-            build/*.exe
-            build/*.zip
+            build/cpack_artifacts/*.exe
+            build/zako-package/*.exe
           if-no-files-found: error
