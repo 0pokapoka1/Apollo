@@ -102,7 +102,6 @@ jobs:
         with:
           name: Apollo-Windows-NSIS
           path: |
-            build/*.exe
-            build/*.zip
+            build/cpack_artifacts/*.exe
             build/zako-package/*.exe
           if-no-files-found: error
