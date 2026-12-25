@@ -526,6 +526,13 @@ namespace platf {
           }
 
           CloseHandle(h);
+
+          // One matching virtual mouse is sufficient. Stop enumerating after
+          // adopting it so duplicate HID interfaces cannot replace the active
+          // writable handle and leak the previously opened one.
+          if (found) {
+            break;
+          }
         }
 
         SetupDiDestroyDeviceInfoList(devInfoSet);
