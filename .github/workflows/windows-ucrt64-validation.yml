@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/zako-clean-rebuild
+      - work/zako-independent-installers
   workflow_dispatch:
 
 permissions:
@@ -82,6 +83,10 @@ jobs:
       - name: Build Apollo
         run: cmake --build build --parallel
 
+      - name: Build standalone Zako installer
+        shell: pwsh
+        run: ./cmake/packaging/build-zako-installer.ps1
+
       - name: Build NSIS installer
         run: cpack -G NSIS --config ./build/CPackConfig.cmake
 
@@ -92,4 +97,5 @@ jobs:
           path: |
             build/*.exe
             build/*.zip
+            build/zako-package/*.exe
           if-no-files-found: error
