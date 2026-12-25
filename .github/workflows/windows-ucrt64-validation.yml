@@ -84,8 +84,8 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Build standalone Zako installer
-        shell: pwsh
-        run: ./cmake/packaging/build-zako-installer.ps1
+        shell: msys2 {0}
+        run: pwsh -File ./cmake/packaging/build-zako-installer.ps1
 
       - name: Build NSIS installer
         run: cpack -G NSIS --config ./build/CPackConfig.cmake
