@@ -7,19 +7,18 @@ ShowInstDetails show
 ShowUninstDetails show
 
 
-Function .onVerifyInstDir
-  IfFileExists "$INSTDIR\\sunshine.exe" valid_apollo_directory
-  MessageBox MB_ICONSTOP "Select the folder where Apollo is installed (sunshine.exe must be present)."
-  Abort
-  valid_apollo_directory:
-FunctionEnd
-
 Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
 Section "Install Zako Virtual Mouse"
+  ; Validate only when installation starts. NSIS calls .onVerifyInstDir
+  ; while browsing too, which prevents users from navigating to Apollo on D:.
+  IfFileExists "$INSTDIR\\sunshine.exe" apollo_directory_valid
+  MessageBox MB_ICONSTOP "Select the folder where Apollo is installed (sunshine.exe must be present)."
+  Abort
+  apollo_directory_valid:
   SetOutPath "$INSTDIR\scripts\vmouse"
   File /r "${ZAKO_STAGE}\scripts\vmouse\*"
   SetOutPath "$INSTDIR\tools"
