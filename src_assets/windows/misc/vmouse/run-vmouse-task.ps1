@@ -40,8 +40,19 @@ try {
     Write-TaskStatus ('failed:' + $exitCode)
   }
   else {
-    $process = Start-Process -FilePath $ScriptPath -Wait -PassThru -WindowStyle Hidden
+    # Start batch files through cmd.exe explicitly. Start-Process on a .bat
+    # relies on ShellExecute/file associations, which are not dependable for
+    # a Windows service running in session 0.
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = Join-Path $env:SystemRoot 'System32\\cmd.exe'
+    $startInfo.Arguments = '/d /s /c ""' + $ScriptPath + '""'
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $process = [System.Diagnostics.Process]::Start($startInfo)
+    if ($null -eq $process) { throw 'Unable to start Zako management script' }
+    $process.WaitForExit()
     $exitCode = $process.ExitCode
+    $process.Dispose()
     if ($null -eq $exitCode) { $exitCode = 1 }
 
     if ($exitCode -eq 0) {
