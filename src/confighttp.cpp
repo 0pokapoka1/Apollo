@@ -1530,7 +1530,7 @@ namespace confighttp {
           DWORD exit_code = 0;
           std::string error;
           const bool succeeded = run_vmouse_script(script_name_copy.c_str(), task_id, exit_code, error);
-          write_vmouse_task_status(task_id, succeeded ? "success" : "failed:" + std::to_string(exit_code));
+          write_vmouse_task_status(task_id, succeeded ? "success" : "failed:" + std::to_string(exit_code == 0 ? 1 : exit_code));
           if (!succeeded) {
             const std::string message =
               "Apollo Zako driver operation [" + operation_name_copy + "] failed: " + error + "\n";
