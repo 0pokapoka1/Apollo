@@ -36,37 +36,67 @@ async function refreshVmouseStatus(attempt = 0, maxAttempts = 5, retryDelay = 10
   }
 }
 
-async function waitForVmouseAvailability(expectedAvailable) {
-  for (let attempt = 0; attempt < 60; attempt++) {
+const vmouseTaskIdKey = 'apollo.vmouse.taskId'
+const vmouseTaskActionKey = 'apollo.vmouse.taskAction'
+
+async function waitForVmouseTask(taskId, action) {
+  for (let attempt = 0; attempt < 240; attempt++) {
     try {
-      const response = await fetch('/api/vmouse/status')
+      const response = await fetch('/api/vmouse/task?id=' + encodeURIComponent(taskId))
       if (response.status === 401) {
-        // Driver maintenance restarts ApolloService, which invalidates its
-        // in-memory Web UI session. Return to login once the service is back.
         window.location.assign('/login')
-        return false
+        return null
       }
       if (response.status >= 500) throw new TypeError('Apollo service is still starting')
       const data = await response.json()
-      if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako status')
-      vmouseAvailable.value = Boolean(data.available)
-      vmouseStatusLoaded.value = true
-      if (vmouseAvailable.value === expectedAvailable) return true
+      if (!response.ok || !data.status) throw new Error(data.error || 'Unable to read Zako task status')
+
+      if (data.task_status === 'failed') {
+        vmouseError.value = 'Zako ' + action + ' failed (exit code ' + data.exit_code + '). Check the Windows driver installation status.'
+        return false
+      }
+      if (data.task_status === 'success') {
+        for (let check = 0; check < 20; check++) {
+          const statusResponse = await fetch('/api/vmouse/status')
+          if (statusResponse.status === 401) {
+            window.location.assign('/login')
+            return null
+          }
+          const status = await statusResponse.json()
+          if (statusResponse.ok && status.status) {
+            vmouseAvailable.value = Boolean(status.available)
+            vmouseStatusLoaded.value = true
+            if (vmouseAvailable.value === (action === 'install')) return true
+          }
+          await new Promise(resolve => setTimeout(resolve, 750))
+        }
+        vmouseError.value = 'Zako operation completed, but Windows has not reported the expected device state yet.'
+        return false
+      }
     } catch (error) {
       if (!(error instanceof TypeError)) {
         vmouseError.value = error.message
         return false
       }
-      // The service may be stopping or starting while the driver script runs.
+      // ApolloService may be restarting while the detached driver task continues.
     }
-
     await new Promise(resolve => setTimeout(resolve, 1500))
   }
 
-  vmouseError.value = expectedAvailable
-    ? 'Zako installation did not become available. Check the Windows driver installation status.'
-    : 'Zako is still detected after the uninstall operation. Check the Windows driver installation status.'
+  vmouseError.value = 'Zako operation is taking longer than expected. Its task record is retained; refresh this page to check again.'
   return false
+}
+
+async function resumeVmouseTask(taskId, action) {
+  vmouseBusy.value = action
+  vmouseError.value = ''
+  const result = await waitForVmouseTask(taskId, action)
+  if (result !== null) {
+    sessionStorage.removeItem(vmouseTaskIdKey)
+    sessionStorage.removeItem(vmouseTaskActionKey)
+    await refreshVmouseStatus()
+  }
+  vmouseBusy.value = ''
 }
 
 async function runVmouseAction(action) {
@@ -83,25 +113,30 @@ async function runVmouseAction(action) {
       return
     }
     const data = await response.json()
-    if (!response.ok || !data.status) throw new Error(data.error || 'Unable to start Zako operation')
-    // The API acknowledges the request before the driver script runs. Poll
-    // until PnP reports the requested state; the service may restart meanwhile.
-    await waitForVmouseAvailability(action === 'install')
-  } catch (error) {
-    if (error instanceof TypeError) {
-      // The response may be lost if Apollo restarts immediately after sending
-      // it. Check the resulting device state instead of assuming no action ran.
-      await waitForVmouseAvailability(action === 'install')
-    } else {
-      vmouseError.value = error.message
+    if (!response.ok || !data.status || !data.task_id) throw new Error(data.error || 'Unable to start Zako operation')
+    sessionStorage.setItem(vmouseTaskIdKey, data.task_id)
+    sessionStorage.setItem(vmouseTaskActionKey, action)
+    const result = await waitForVmouseTask(data.task_id, action)
+    if (result !== null) {
+      sessionStorage.removeItem(vmouseTaskIdKey)
+      sessionStorage.removeItem(vmouseTaskActionKey)
+      await refreshVmouseStatus()
     }
+  } catch (error) {
+    vmouseError.value = error.message
   } finally {
     vmouseBusy.value = ''
   }
 }
-
-onMounted(() => {
-  if (props.platform === 'windows') refreshVmouseStatus()
+onMounted(async () => {
+  if (props.platform !== 'windows') return
+  const pendingTaskId = sessionStorage.getItem(vmouseTaskIdKey)
+  const pendingAction = sessionStorage.getItem(vmouseTaskActionKey)
+  if (pendingTaskId && (pendingAction === 'install' || pendingAction === 'uninstall')) {
+    await resumeVmouseTask(pendingTaskId, pendingAction)
+  } else {
+    refreshVmouseStatus()
+  }
 })
 </script>
 
