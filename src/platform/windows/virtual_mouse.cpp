@@ -715,12 +715,21 @@ namespace platf {
       // On failure, discard only the captured remainder and preserve any new
       // movement queued while the HID write was in flight.
       const bool sent = impl->sendReportDirectLocked(buttons, dx, dy, 0, 0);
-      if (!sent && (pending_dx != 0 || pending_dy != 0)) {
+      if (!sent) {
         std::lock_guard<std::mutex> lk(impl->state_mutex);
-        detail::discard_captured_delta(impl->accum_dx, pending_dx);
-        detail::discard_captured_delta(impl->accum_dy, pending_dy);
-        impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
-        should_notify = impl->accum_dirty;
+
+        // A failed button report means the device did not accept this state.
+        // Clear it before a later reconnect so a press that was routed through
+        // SendInput while Zako was unavailable cannot be replayed as a stale
+        // Zako button-down on the next movement report.
+        impl->buttonState = 0;
+
+        if (pending_dx != 0 || pending_dy != 0) {
+          detail::discard_captured_delta(impl->accum_dx, pending_dx);
+          detail::discard_captured_delta(impl->accum_dy, pending_dy);
+          impl->accum_dirty = impl->accum_dx != 0 || impl->accum_dy != 0;
+          should_notify = impl->accum_dirty;
+        }
       }
       if (should_notify) {
         impl->wake_cv.notify_one();
