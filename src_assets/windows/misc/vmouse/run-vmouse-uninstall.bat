@@ -16,4 +16,5 @@ set "RESULT=%ERRORLEVEL%"
 rem This task is synchronous and no UI needs to resume it after NSIS exits.
 if defined ProgramData if exist "%ProgramData%\Apollo\ZakoVirtualMouseTasks\%TASK_ID%.status" del /f /q "%ProgramData%\Apollo\ZakoVirtualMouseTasks\%TASK_ID%.status" >nul 2>&1
 
+if defined ProgramData if exist "%ProgramData%\Apollo\ZakoVirtualMouseTasks" rmdir "%ProgramData%\Apollo\ZakoVirtualMouseTasks" >nul 2>&1
 exit /b %RESULT%
