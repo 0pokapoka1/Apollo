@@ -1,16 +1,29 @@
-name: Prepare confirmed Apollo upstream update
+name: Prepare confirmed Apollo and Zako update
 
 on:
   workflow_dispatch:
     inputs:
       confirm_update:
-        description: "Type UPDATE-APOLLO to authorize creating an update candidate"
+        description: "Type APPLY-UPDATE to authorize creating an update candidate"
         required: true
         type: string
-      upstream_ref:
-        description: "Apollo upstream branch or tag to merge (for example master or v0.4.6)"
+      components:
+        description: "Choose which upstream component to update"
         required: true
+        type: choice
+        options:
+          - apollo
+          - zako
+          - both
+      apollo_ref:
+        description: "Apollo upstream branch or tag (used for apollo/both)"
+        required: false
         default: master
+        type: string
+      zako_tag:
+        description: "Exact Zako driver release tag (used for zako/both)"
+        required: false
+        default: v1.3.2
         type: string
 
 permissions:
@@ -18,25 +31,35 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: apollo-upstream-update
+  group: apollo-zako-upstream-update
   cancel-in-progress: false
 
 jobs:
   prepare-candidate:
     runs-on: ubuntu-latest
     steps:
-      - name: Require explicit confirmation
+      - name: Validate explicit selection
         env:
           CONFIRM_UPDATE: ${{ inputs.confirm_update }}
-          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          COMPONENTS: ${{ inputs.components }}
+          APOLLO_REF: ${{ inputs.apollo_ref }}
+          ZAKO_TAG: ${{ inputs.zako_tag }}
         run: |
-          if [ "$CONFIRM_UPDATE" != "UPDATE-APOLLO" ]; then
-            echo "::error::Update not authorized. Type UPDATE-APOLLO to continue."
+          set -euo pipefail
+          if [ "$CONFIRM_UPDATE" != "APPLY-UPDATE" ]; then
+            echo "::error::Type APPLY-UPDATE to authorize this candidate."
             exit 1
           fi
-          if [[ ! "$UPSTREAM_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$UPSTREAM_REF" == -* ]] || [[ "$UPSTREAM_REF" == *".."* ]]; then
-            echo "::error::Invalid upstream ref."
-            exit 1
+          case "$COMPONENTS" in apollo|zako|both) ;; *) echo "::error::Invalid component selection"; exit 1 ;; esac
+          if [[ "$COMPONENTS" == "apollo" || "$COMPONENTS" == "both" ]]; then
+            if [[ ! "$APOLLO_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$APOLLO_REF" == -* ]] || [[ "$APOLLO_REF" == *".."* ]]; then
+              echo "::error::Invalid Apollo ref"; exit 1
+            fi
+          fi
+          if [[ "$COMPONENTS" == "zako" || "$COMPONENTS" == "both" ]]; then
+            if [[ ! "$ZAKO_TAG" =~ ^v?[0-9A-Za-z][0-9A-Za-z._+-]*$ ]]; then
+              echo "::error::Invalid Zako release tag"; exit 1
+            fi
           fi
 
       - name: Checkout current Apollo + Zako integration
@@ -46,23 +69,77 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create isolated update candidate and merge upstream
+      - name: Create isolated candidate and merge selected upstream components
         id: candidate
         env:
-          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          COMPONENTS: ${{ inputs.components }}
+          APOLLO_REF: ${{ inputs.apollo_ref }}
+          ZAKO_TAG: ${{ inputs.zako_tag }}
           RUN_NUMBER: ${{ github.run_number }}
           SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/ClassicOldSong/Apollo.git
-          git fetch --no-tags upstream "$UPSTREAM_REF"
-          CANDIDATE="update/apollo-${RUN_NUMBER}"
+          CANDIDATE="update/apollo-zako-${RUN_NUMBER}"
           git switch -c "$CANDIDATE"
-          # Merge, never overwrite: Git preserves the existing Apollo + Zako history.
-          # A conflict stops here; no candidate is pushed and no installed build is touched.
-          git merge --no-ff --no-edit FETCH_HEAD
+
+          if [[ "$COMPONENTS" == "apollo" || "$COMPONENTS" == "both" ]]; then
+            git remote add apollo-upstream https://github.com/ClassicOldSong/Apollo.git
+            git fetch --no-tags apollo-upstream "$APOLLO_REF"
+            # Merge; never reset/rebase/overwrite the existing integration history.
+            git merge --no-ff --no-edit FETCH_HEAD
+          fi
+
+          if [[ "$COMPONENTS" == "zako" || "$COMPONENTS" == "both" ]]; then
+            python3 - <<'PY'
+          import json, os, re, urllib.request
+          tag = os.environ["ZAKO_TAG"]
+          api = "https://api.github.com/repos/AlkaidLab/zako-vmouse-release/releases/tags/" + tag
+          request = urllib.request.Request(api, headers={"Accept": "application/vnd.github+json", "User-Agent": "Apollo-Zako-Updater"})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              release = json.load(response)
+          if release.get("draft") or release.get("prerelease") or release.get("tag_name") != tag:
+              raise SystemExit("Selected Zako release is not a published stable release.")
+          required = {"ZakoVirtualMouse.cat", "ZakoVirtualMouse.cer", "ZakoVirtualMouse.dll", "ZakoVirtualMouse.inf"}
+          assets = {asset["name"]: asset for asset in release.get("assets", [])}
+          if not required.issubset(assets):
+              raise SystemExit("Zako release is missing one or more required driver files.")
+          hashes = {}
+          for name in required:
+              digest = assets[name].get("digest", "")
+              if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+                  raise SystemExit(f"Zako release has no trustworthy SHA-256 digest for {name}.")
+              hashes[name] = digest.split(":", 1)[1].lower()
+          path = "cmake/packaging/build-zako-installer.ps1"
+          with open(path, encoding="utf-8") as file:
+              content = file.read()
+          content, count = re.subn(r'\$release = "https://github\.com/AlkaidLab/zako-vmouse-release/releases/download/[^"]+"',
+                                   '$release = "https://github.com/AlkaidLab/zako-vmouse-release/releases/download/' + tag + '"',
+                                   content)
+          if count != 1:
+              raise SystemExit("Could not uniquely locate the pinned Zako release URL.")
+          for name, digest in hashes.items():
+              pattern = r'("' + re.escape(name) + r'"\s*=\s*")[0-9a-fA-F]{64}(")'
+              content, count = re.subn(pattern, lambda m: m.group(1) + digest + m.group(2), content)
+              if count != 1:
+                  raise SystemExit(f"Could not uniquely update the pinned hash for {name}.")
+          with open(path, "w", encoding="utf-8", newline="\n") as file:
+              file.write(content)
+          print(f"Updated Zako driver pin to {tag}; all four release SHA-256 digests verified from GitHub release metadata.")
+          PY
+            git add cmake/packaging/build-zako-installer.ps1
+            if git diff --cached --quiet; then
+              echo "::error::Selected Zako tag is already pinned; no update candidate is needed."
+              exit 1
+            fi
+            git commit -m "Update pinned Zako driver release to $ZAKO_TAG"
+          fi
+
+          if git diff --quiet "origin/$SOURCE_BRANCH"...HEAD; then
+            echo "::error::The selected upstream inputs produced no changes."
+            exit 1
+          fi
           git push origin "HEAD:refs/heads/$CANDIDATE"
           echo "candidate=$CANDIDATE" >> "$GITHUB_OUTPUT"
           echo "source=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
@@ -72,19 +149,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CANDIDATE: ${{ steps.candidate.outputs.candidate }}
           SOURCE_BRANCH: ${{ steps.candidate.outputs.source }}
-          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          COMPONENTS: ${{ inputs.components }}
+          APOLLO_REF: ${{ inputs.apollo_ref }}
+          ZAKO_TAG: ${{ inputs.zako_tag }}
         run: |
-          gh pr create \
-            --base "$SOURCE_BRANCH" \
-            --head "$CANDIDATE" \
-            --title "Review Apollo upstream update: $UPSTREAM_REF" \
-            --body "## Confirmed upstream update candidate
+          set -euo pipefail
+          TITLE="Review $COMPONENTS upstream update"
+          BODY="## Confirmed update candidate
 
-          - Source branch: `$SOURCE_BRANCH`
-          - Upstream: `ClassicOldSong/Apollo@$UPSTREAM_REF`
-          - This candidate was created only after explicit manual confirmation.
-          - Upstream was merged; existing integration commits were not overwritten.
-          - A merge conflict aborts the workflow before a candidate is pushed.
-          - Windows validation runs separately on this candidate branch.
-          - **Nothing is merged into the source branch automatically.**
-          - Review the diff and CI artifact, then approve/merge this PR manually."
+          - Components: $COMPONENTS
+          - Apollo upstream: ClassicOldSong/Apollo@$APOLLO_REF (if selected)
+          - Zako driver release: AlkaidLab/zako-vmouse-release@$ZAKO_TAG (if selected)
+          - Apollo is merged into the existing integration history; no reset or overwrite is used.
+          - Zako updates change only the pinned release URL and four SHA-256 hashes, read from the selected published release metadata.
+          - Merge conflicts, missing assets, missing SHA-256 digests, and invalid releases stop the workflow.
+          - Windows installer validation runs on the candidate branch.
+          - Nothing is merged into the source branch automatically.
+          - Review the diff and successful Windows artifact before manually merging this PR."
+          gh pr create --base "$SOURCE_BRANCH" --head "$CANDIDATE" --title "$TITLE" --body "$BODY"
