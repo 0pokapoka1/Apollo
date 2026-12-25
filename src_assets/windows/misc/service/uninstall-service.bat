@@ -32,10 +32,29 @@ if %ERRORLEVEL%==0 (
     echo !CONTENT!> "%SERVICE_CONFIG_FILE%"
 )
 
-rem Stop and delete the legacy SunshineSvc service
-net stop sunshinesvc
-sc delete sunshinesvc
+rem Stop and delete the legacy SunshineSvc service, if it is still registered.
+call :remove_service sunshinesvc
+if errorlevel 1 exit /b 1
 
-rem Stop and delete the new ApolloService service
-net stop ApolloService
-sc delete ApolloService
+rem Stop and delete ApolloService, if it is still registered.
+call :remove_service ApolloService
+if errorlevel 1 exit /b 1
+
+exit /b 0
+
+:remove_service
+rem SCM error 1060 means the service is already absent; this is an idempotent
+rem uninstall, not a reason to abort removal of the remaining Apollo files.
+sc query "%~1" 2>&1 | findstr /C:"1060" >nul
+if not errorlevel 1 exit /b 0
+
+net stop "%~1" >nul 2>&1
+sc delete "%~1" >nul 2>&1
+if not errorlevel 1 exit /b 0
+
+rem A concurrent removal may have completed after the initial query.
+sc query "%~1" 2>&1 | findstr /C:"1060" >nul
+if not errorlevel 1 exit /b 0
+
+echo ERROR: Could not remove service "%~1".
+exit /b 1
