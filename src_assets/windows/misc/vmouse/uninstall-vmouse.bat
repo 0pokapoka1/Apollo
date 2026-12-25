@@ -87,7 +87,7 @@ rem This catches ghost devices that nefcon may fail to handle
 echo Checking for remaining Virtual Mouse devices...
 set "PNPUTIL_REMOVED=0"
 for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
-    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
+    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
     echo Removing remaining device: %%d
     pnputil /remove-device "%%d" >nul 2>&1
     set /a PNPUTIL_REMOVED+=1
@@ -139,6 +139,6 @@ exit /b !UNINSTALL_RESULT!
 setlocal
 set "COUNT=0"
 for /f %%C in ('powershell -NoProfile -Command ^
-    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
+    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
 endlocal & set "%~1=%COUNT%"
 exit /b 0
