@@ -56,22 +56,22 @@ async function waitForVmouseTask(taskId, action) {
         return false
       }
       if (data.task_status === 'success') {
-        for (let check = 0; check < 20; check++) {
-          const statusResponse = await fetch('/api/vmouse/status')
-          if (statusResponse.status === 401) {
-            window.location.assign('/login')
-            return null
-          }
+        // The driver script can start ApolloService asynchronously. Keep
+        // waiting for the service and the PnP device state instead of turning
+        // a slow service restart into a false task failure.
+        const statusResponse = await fetch('/api/vmouse/status')
+        if (statusResponse.status === 401) {
+          window.location.assign('/login')
+          return null
+        }
+        if (statusResponse.ok) {
           const status = await statusResponse.json()
-          if (statusResponse.ok && status.status) {
+          if (status.status) {
             vmouseAvailable.value = Boolean(status.available)
             vmouseStatusLoaded.value = true
             if (vmouseAvailable.value === (action === 'install')) return true
           }
-          await new Promise(resolve => setTimeout(resolve, 750))
         }
-        vmouseError.value = 'Zako operation completed, but Windows has not reported the expected device state yet.'
-        return false
       }
     } catch (error) {
       if (!(error instanceof TypeError)) {
