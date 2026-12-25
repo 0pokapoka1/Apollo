@@ -21,6 +21,7 @@ try {
   if ($TaskId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
     throw 'Invalid task identifier'
   }
+
   $leaf = [System.IO.Path]::GetFileName($ScriptPath)
   if ($leaf -notin @('install-vmouse.bat', 'uninstall-vmouse.bat') -or -not (Test-Path -LiteralPath $ScriptPath -PathType Leaf)) {
     throw 'Invalid or missing Zako management script'
@@ -40,13 +41,15 @@ try {
   }
   else {
     & $env:ComSpec /d /s /c ('""' + $ScriptPath + '""')
-  $exitCode = $LASTEXITCODE
-  if ($null -eq $exitCode) { $exitCode = 1 }
-  if ($exitCode -eq 0) {
-    Write-TaskStatus 'success'
-  }
-  else {
-    Write-TaskStatus ('failed:' + $exitCode)
+    $exitCode = $LASTEXITCODE
+    if ($null -eq $exitCode) { $exitCode = 1 }
+
+    if ($exitCode -eq 0) {
+      Write-TaskStatus 'success'
+    }
+    else {
+      Write-TaskStatus ('failed:' + $exitCode)
+    }
   }
 }
 catch {
