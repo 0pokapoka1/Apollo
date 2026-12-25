@@ -1,5 +1,4 @@
 Unicode true
-!include "LogicLib.nsh"
 RequestExecutionLevel admin
 Name "Zako Virtual Mouse"
 OutFile "Zako-Virtual-Mouse-Setup.exe"
@@ -28,10 +27,11 @@ Section "Install Zako Virtual Mouse"
 
   DetailPrint "Installing/updating only the Zako driver. Apollo application files are not changed."
   ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\scripts\vmouse\install-vmouse.bat""' $0
-  \${If} $0 != 0
+  IntCmp $0 0 zako_install_success zako_install_failure zako_install_failure
+  zako_install_failure:
     MessageBox MB_ICONSTOP "Zako driver installation failed (exit code $0). Apollo has not been modified. See the installation details."
     Abort
-  \${EndIf}
+  zako_install_success:
 SectionEnd
 
 Section "Uninstall"
