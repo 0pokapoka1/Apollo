@@ -60,8 +60,8 @@ if not exist "%NEFCON%" (
 rem If payload staging was unavailable during Apollo installation, preserve the
 rem packaged nefcon executable now. The driver may outlive Apollo, so its later
 rem removal must not depend on the original application install directory.
-if not exist "%PAYLOAD_ROOT%" mkdir "%PAYLOAD_ROOT%"
-if errorlevel 1 (
+if not exist "%PAYLOAD_ROOT%\" mkdir "%PAYLOAD_ROOT%" >nul 2>&1
+if not exist "%PAYLOAD_ROOT%\" (
     echo ERROR: Could not create the persistent Zako payload directory.
     exit /b 54
 )
