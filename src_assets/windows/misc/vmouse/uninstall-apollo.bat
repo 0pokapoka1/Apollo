@@ -13,7 +13,7 @@ call "%~dp0uninstall-vmouse.bat"
 if errorlevel 1 exit /b 1
 
 :remove_service
-call "%~dp0..\service\uninstall-service.bat"
+call "%~dp0..\uninstall-service.bat"
 if not errorlevel 1 exit /b 0
 
 rem uninstall-service.bat predates this wrapper and may return the status of
