@@ -1,0 +1,45 @@
+Unicode true
+RequestExecutionLevel admin
+Name "Zako Virtual Mouse"
+OutFile "Zako-Virtual-Mouse-Setup.exe"
+InstallDir "$PROGRAMFILES64\Apollo"
+InstallDirRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Apollo" "InstallLocation"
+ShowInstDetails show
+ShowUninstDetails show
+
+Page directory
+Page instfiles
+UninstPage uninstConfirm
+UninstPage instfiles
+
+Section "Install Zako Virtual Mouse"
+  SetOutPath "$INSTDIR\scripts\vmouse"
+  File /r "\${ZAKO_STAGE}\scripts\vmouse\*"
+  SetOutPath "$INSTDIR\tools"
+  File "\${ZAKO_STAGE}\tools\nefconw.exe"
+
+  WriteUninstaller "$INSTDIR\uninstall-zako.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "DisplayName" "Zako Virtual Mouse"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "UninstallString" '"$INSTDIR\uninstall-zako.exe"'
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "NoModify" 1
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "NoRepair" 1
+
+  DetailPrint "Installing/updating only the Zako driver. Apollo application files are not changed."
+  ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\scripts\vmouse\install-vmouse.bat""' $0
+  \${If} $0 != 0
+    MessageBox MB_ICONSTOP "Zako driver installation failed (exit code $0). Apollo has not been modified. See the installation details."
+    Abort
+  \${EndIf}
+SectionEnd
+
+Section "Uninstall"
+  IfFileExists "$INSTDIR\scripts\vmouse\uninstall-vmouse.bat" 0 +3
+    DetailPrint "Removing Zako device and driver package..."
+    ExecWait '"$SYSDIR\cmd.exe" /c ""$INSTDIR\scripts\vmouse\uninstall-vmouse.bat""' $0
+  Delete "$INSTDIR\scripts\vmouse\install-vmouse.bat"
+  RMDir /r "$INSTDIR\scripts\vmouse\driver"
+  Delete "$INSTDIR\tools\nefconw.exe"
+  Delete "$INSTDIR\uninstall-zako.exe"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse"
+SectionEnd
