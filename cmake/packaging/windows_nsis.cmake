@@ -31,11 +31,11 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         # Apollo owns the Zako integration: remove its device nodes and driver package on uninstall.
         # The Zako script does not remove certificates from Windows certificate stores.
-        nsExec::ExecToLog '\\\\\"$INSTDIR\\\\\\\\scripts\\\\\\\\vmouse\\\\\\\\uninstall-vmouse.bat\\\\\"'
-        Delete \"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\"
-        RMDir /r \"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\"
-        Delete \"$INSTDIR\\\\tools\\\\nefconw.exe\"
-        Delete \"$INSTDIR\\\\uninstall-zako.exe\"
+        nsExec::ExecToLog '\\\"$INSTDIR\\scripts\\vmouse\\uninstall-vmouse.bat\\\"'
+        Delete \\\"$INSTDIR\\scripts\\vmouse\\install-vmouse.bat\\\"
+        RMDir /r \\\"$INSTDIR\\scripts\\vmouse\\driver\\\"
+        Delete \\\"$INSTDIR\\tools\\nefconw.exe\\\"
+        Delete \\\"$INSTDIR\\uninstall-zako.exe\\\"
         DeleteRegKey HKLM Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\ZakoVirtualMouse
         nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
         MessageBox MB_YESNO|MB_ICONQUESTION \
