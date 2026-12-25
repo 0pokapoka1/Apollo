@@ -1322,7 +1322,42 @@ namespace confighttp {
 
 
 #ifdef _WIN32
-  bool run_vmouse_script(const wchar_t *script_name, DWORD &exit_code, std::string &error) {
+  fs::path vmouse_task_directory() {
+    std::vector<wchar_t> program_data(32768);
+    const DWORD length = GetEnvironmentVariableW(L"ProgramData", program_data.data(),
+                                                  static_cast<DWORD>(program_data.size()));
+    if (length == 0 || length >= program_data.size()) return {};
+    return fs::path(std::wstring(program_data.data(), length)) / L"Apollo" / L"ZakoVirtualMouseTasks";
+  }
+
+  bool valid_vmouse_task_id(const std::string &task_id) {
+    if (task_id.size() != 36) return false;
+    for (std::size_t i = 0; i < task_id.size(); ++i) {
+      if (i == 8 || i == 13 || i == 18 || i == 23) {
+        if (task_id[i] != '-') return false;
+      } else if (!((task_id[i] >= '0' && task_id[i] <= '9') ||
+                   (task_id[i] >= 'a' && task_id[i] <= 'f') ||
+                   (task_id[i] >= 'A' && task_id[i] <= 'F'))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool write_vmouse_task_status(const std::string &task_id, const std::string &status) {
+    if (!valid_vmouse_task_id(task_id)) return false;
+    const auto directory = vmouse_task_directory();
+    if (directory.empty()) return false;
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    if (ec) return false;
+    std::ofstream output(directory / (task_id + ".status"), std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output << status << '\n';
+    return output.good();
+  }
+
+  bool run_vmouse_script(const wchar_t *script_name, const std::string &task_id, DWORD &exit_code, std::string &error) {
     // The worker may outlive ApolloService while its child script stops the
     // service. Keep this mutex alive until process termination rather than
     // racing its static destructor during shutdown.
@@ -1336,10 +1371,12 @@ namespace confighttp {
     }
     fs::path install_root = fs::path(std::wstring(module_path.data(), module_len)).parent_path();
     if (install_root.filename() == L"tools") install_root = install_root.parent_path();
-    const fs::path script = install_root / L"scripts" / L"vmouse" / script_name;
+    const fs::path script_directory = install_root / L"scripts" / L"vmouse";
+    const fs::path script = script_directory / script_name;
+    const fs::path task_runner = script_directory / L"run-vmouse-task.bat";
     std::error_code script_error;
-    if (!fs::is_regular_file(script, script_error)) {
-      error = "Zako management script is missing";
+    if (!fs::is_regular_file(script, script_error) || !fs::is_regular_file(task_runner, script_error)) {
+      error = "Zako management script or task runner is missing";
       return false;
     }
 
@@ -1350,7 +1387,9 @@ namespace confighttp {
       return false;
     }
     const std::wstring cmd_exe = std::wstring(system_dir.data(), system_len) + L"\\cmd.exe";
-    std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + script.native() + L"\"\"";
+    const std::wstring task_id_wide(task_id.begin(), task_id.end());
+    std::wstring command = L"\"" + cmd_exe + L"\" /d /s /c \"\"" + task_runner.native() +
+                           L"\" \"" + std::wstring(script_name) + L"\" \"" + task_id_wide + L"\"\"";
     // Keep the batch file and its child processes in one job so a live
     // caller can terminate the whole process tree on timeout. The service
     // wrapper allows breakaway, so create cmd.exe outside its job before
@@ -1458,9 +1497,18 @@ namespace confighttp {
   // Send the HTTP response first, then run the script on a detached worker so
   // the request handler is no longer holding up the service shutdown path.
   void queue_vmouse_script(resp_https_t response, const wchar_t *script_name, const char *operation_name) {
+    const std::string task_id = uuid_util::uuid_t::generate().string();
+    if (!write_vmouse_task_status(task_id, "pending")) {
+      nlohmann::json failure;
+      failure["status"] = false;
+      failure["error"] = "Unable to create persistent Zako task status";
+      send_response(response, failure);
+      return;
+    }
     nlohmann::json output;
     output["status"] = true;
     output["pending"] = true;
+    output["task_id"] = task_id;
 
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "application/json");
@@ -1470,17 +1518,20 @@ namespace confighttp {
     const std::wstring script_name_copy(script_name);
     const std::string operation_name_copy(operation_name);
     response->write(output.dump(), headers);
-    response->send([script_name_copy, operation_name_copy](const auto &send_error) {
+    response->send([script_name_copy, operation_name_copy, task_id](const auto &send_error) {
       if (send_error) {
+        write_vmouse_task_status(task_id, "failed:1");
         BOOST_LOG(warning) << "Could not send the Zako operation response; operation was not started"sv;
         return;
       }
 
       try {
-        std::thread([script_name_copy, operation_name_copy]() {
+        std::thread([script_name_copy, operation_name_copy, task_id]() {
           DWORD exit_code = 0;
           std::string error;
-          if (!run_vmouse_script(script_name_copy.c_str(), exit_code, error)) {
+          const bool succeeded = run_vmouse_script(script_name_copy.c_str(), task_id, exit_code, error);
+          write_vmouse_task_status(task_id, succeeded ? "success" : "failed:" + std::to_string(exit_code));
+          if (!succeeded) {
             const std::string message =
               "Apollo Zako driver operation [" + operation_name_copy + "] failed: " + error + "\n";
             OutputDebugStringA(message.c_str());
@@ -1488,6 +1539,7 @@ namespace confighttp {
         }).detach();
       }
       catch (const std::exception &e) {
+        write_vmouse_task_status(task_id, "failed:1");
         BOOST_LOG(error) << "Unable to start the Zako driver operation worker: "sv << e.what();
       }
     });
@@ -1500,6 +1552,45 @@ namespace confighttp {
     output["status"] = true;
     output["enabled"] = config::input.mouse_mode == "zako";
     output["available"] = platf::vmouse::is_driver_installed();
+    send_response(response, output);
+  }
+
+  void getVmouseTaskStatus(resp_https_t response, req_https_t request) {
+    if (!authenticate(response, request)) return;
+    print_req(request);
+    const auto parameters = request->parse_query_string();
+    const auto task_parameter = parameters.find("id");
+    if (task_parameter == parameters.end() || !valid_vmouse_task_id(task_parameter->second)) {
+      nlohmann::json output;
+      output["status"] = false;
+      output["error"] = "Invalid Zako task identifier";
+      send_response(response, output);
+      return;
+    }
+
+    const auto directory = vmouse_task_directory();
+    std::ifstream input(directory / (task_parameter->second + ".status"), std::ios::binary);
+    if (!input) {
+      nlohmann::json output;
+      output["status"] = false;
+      output["error"] = "Zako task status is unavailable";
+      send_response(response, output);
+      return;
+    }
+
+    std::string task_status;
+    std::getline(input, task_status);
+    nlohmann::json output;
+    output["status"] = true;
+    output["task_status"] = task_status == "success" ? "success" :
+                            task_status.rfind("failed:", 0) == 0 ? "failed" : "pending";
+    if (task_status.rfind("failed:", 0) == 0) {
+      try {
+        output["exit_code"] = std::stoi(task_status.substr(7));
+      } catch (...) {
+        output["exit_code"] = -1;
+      }
+    }
     send_response(response, output);
   }
 
@@ -1744,6 +1835,7 @@ namespace confighttp {
     server.resource["^/api/configLocale$"]["GET"] = getLocale;
 #ifdef _WIN32
     server.resource["^/api/vmouse/status$"]["GET"] = getVmouseStatus;
+    server.resource["^/api/vmouse/task$"]["GET"] = getVmouseTaskStatus;
     server.resource["^/api/vmouse/install$"]["POST"] = installVmouseDriver;
     server.resource["^/api/vmouse/uninstall$"]["POST"] = uninstallVmouseDriver;
 #endif
