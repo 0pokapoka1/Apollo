@@ -651,6 +651,7 @@ namespace platf {
     if (config::input.mouse_mode == "zako" && raw.zako_mouse && raw.zako_mouse->is_available()) {
       std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
       raw.zako_vscroll_accum += distance;
+      bool fallback_to_sendinput = false;
       while (raw.zako_vscroll_accum <= -WHEEL_DELTA ||
              raw.zako_vscroll_accum >= WHEEL_DELTA) {
         const auto notches = std::clamp(
@@ -662,11 +663,12 @@ namespace platf {
           // replay stale fractional HID deltas after the fallback.
           distance = raw.zako_vscroll_accum;
           raw.zako_vscroll_accum = 0;
+          fallback_to_sendinput = true;
           break;
         }
         raw.zako_vscroll_accum -= notches * WHEEL_DELTA;
       }
-      if (raw.zako_vscroll_accum != 0 || distance == 0) return;
+      if (!fallback_to_sendinput) return;
       // A failed HID report left a nonzero remainder to be delivered below.
     } else {
       std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
@@ -684,6 +686,7 @@ namespace platf {
     if (config::input.mouse_mode == "zako" && raw.zako_mouse && raw.zako_mouse->is_available()) {
       std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
       raw.zako_hscroll_accum += distance;
+      bool fallback_to_sendinput = false;
       while (raw.zako_hscroll_accum <= -WHEEL_DELTA ||
              raw.zako_hscroll_accum >= WHEEL_DELTA) {
         const auto notches = std::clamp(
@@ -693,11 +696,12 @@ namespace platf {
         if (!raw.zako_mouse->hscroll(static_cast<int8_t>(notches))) {
           distance = raw.zako_hscroll_accum;
           raw.zako_hscroll_accum = 0;
+          fallback_to_sendinput = true;
           break;
         }
         raw.zako_hscroll_accum -= notches * WHEEL_DELTA;
       }
-      if (raw.zako_hscroll_accum != 0 || distance == 0) return;
+      if (!fallback_to_sendinput) return;
     } else {
       std::lock_guard<std::mutex> scroll_lk(raw.zako_scroll_mutex);
       raw.zako_hscroll_accum = 0;
