@@ -56,7 +56,7 @@ rem  installer-ms-devpkey-driverversion-20261109). Exit 2 = same, skip.
 rem ----------------------------------------------------------------------------
 set "VMOUSE_BUNDLED_INF=%DRIVER_DIR%\ZakoVirtualMouse.inf"
 set "VMOUSE_DIST_INF=%DIST_DIR%\ZakoVirtualMouse.inf"
-powershell -NoProfile -Command "try { if (-not (Test-Path -LiteralPath $env:VMOUSE_DIST_INF)) { exit 1 }; $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; Write-Output ('Installed Virtual Mouse driver ' + $have + ', bundled ' + $want); if ([version]$have -eq $want) { exit 2 } else { exit 1 } } catch { exit 1 }"
+powershell -NoProfile -Command "try { if (-not (Test-Path -LiteralPath $env:VMOUSE_DIST_INF)) { exit 1 }; $l = Select-String -LiteralPath $env:VMOUSE_BUNDLED_INF -Pattern '^\s*DriverVer\s*=' | Select-Object -First 1; if (-not $l) { exit 1 }; $want = [version](($l.Line -split ',')[-1].Trim()); $d = @(Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }); if ($d.Count -ne 1 -or $d[0].Status -ne 'OK') { exit 1 }; $have = (Get-PnpDeviceProperty -InstanceId $d[0].InstanceId -KeyName 'DEVPKEY_Device_DriverVersion' -ErrorAction Stop).Data; Write-Output ('Installed Virtual Mouse driver ' + $have + ', bundled ' + $want); if ([version]$have -eq $want) { exit 2 } else { exit 1 } } catch { exit 1 }"
 if %ERRORLEVEL% EQU 2 (
     echo The bundled Virtual Mouse driver version is already active; skipping the reinstall.
     exit /b 0
@@ -146,7 +146,7 @@ echo Removed !CLEANUP_COUNT! device node(s) via nefcon.
 
 rem Fallback: use pnputil to remove any remaining device instances
 for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
-    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
+    "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
     echo Removing remaining device: %%d
     pnputil /remove-device "%%d" >nul 2>&1
 )
@@ -203,7 +203,7 @@ if "!INSTALL_RESULT!"=="0" (
     echo Rolling back: removing device node...
     "%NEFCON%" --remove-device-node --hardware-id Root\ZakoVirtualMouse --class-guid 745a17a0-74d3-11d0-b6fe-00a0c90f57da
     for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
-        "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
+        "Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' } | ForEach-Object { $_.InstanceId }"') do (
         echo Removing rollback device: %%d
         pnputil /remove-device "%%d" >nul 2>&1
     )
@@ -227,7 +227,7 @@ exit /b !INSTALL_RESULT!
 setlocal
 set "COUNT=0"
 for /f %%C in ('powershell -NoProfile -Command ^
-    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
+    "$devices = Get-PnpDevice -InstanceId 'ROOT\HIDCLASS\*' -ErrorAction SilentlyContinue | Where-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_HardwareIds' -ErrorAction SilentlyContinue).Data -contains 'Root\ZakoVirtualMouse' }; @($devices).Count"') do set "COUNT=%%C"
 endlocal & set "%~1=%COUNT%"
 exit /b 0
 
