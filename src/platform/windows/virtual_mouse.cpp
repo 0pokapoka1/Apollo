@@ -281,8 +281,15 @@ namespace platf {
               break;
             }
 
-            flush_accumulated();
-            next_deadline += FLUSH_INTERVAL;
+            const bool flushed = flush_accumulated();
+            if (flushed) {
+              next_deadline += FLUSH_INTERVAL;
+            }
+            else {
+              // A failed HID write must remain pending, but retry at the
+              // reconnect interval instead of spinning at the 2 ms flush rate.
+              next_deadline = std::chrono::steady_clock::now() + REOPEN_RETRY_INTERVAL;
+            }
 
             // Catch-up clamp: if HidD_SetFeature stalled (it can take >2ms,
             // and the send_mutex may also block on a synchronous button() /
@@ -331,20 +338,22 @@ namespace platf {
 
         // The snapshot was removed from the accumulator before I/O. Restore it
         // on failure without overwriting movement that arrived during the write.
-        restore_accumulated(dx, dy);
+        restore_accumulated(dx, dy, true);
         return false;
       }
 
       void
-      restore_accumulated(int16_t dx, int16_t dy) {
-        if (dx == 0 && dy == 0) {
+      restore_accumulated(int16_t dx, int16_t dy, bool force_report = false) {
+        if (dx == 0 && dy == 0 && !force_report) {
           return;
         }
         {
           std::lock_guard<std::mutex> state_lk(state_mutex);
           accum_dx += dx;
           accum_dy += dy;
-          accum_dirty = accum_dx != 0 || accum_dy != 0;
+          // A zero-delta report can still be required to deliver a button-up
+          // transition after a transient HID write failure.
+          accum_dirty = true;
         }
         wake_cv.notify_one();
       }
@@ -584,7 +593,9 @@ namespace platf {
           impl->buttonState = previous_buttons;
         }
         // Movement included in the failed button report must not be lost.
-        impl->restore_accumulated(dx, dy);
+        // A failed release must be retried as a zero-delta report so the
+        // Zako device receives button-up even when no more movement arrives.
+        impl->restore_accumulated(dx, dy, release);
       }
       return sent;
     }
