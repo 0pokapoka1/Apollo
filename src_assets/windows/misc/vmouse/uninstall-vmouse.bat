@@ -99,10 +99,6 @@ if !PNPUTIL_REMOVED! GTR 0 (
     echo No remaining devices found.
 )
 if !REMAINING_AFTER_PNPUTIL! GTR 0 (
-    echo WARN: !REMAINING_AFTER_PNPUTIL! device node^(s^) still remain after pnputil cleanup.
-)
-
-if !REMAINING_AFTER_PNPUTIL! GTR 0 (
     echo ERROR: !REMAINING_AFTER_PNPUTIL! device node^(s^) remain after pnputil cleanup. Keeping Zako files for retry.
     set "UNINSTALL_RESULT=1"
     goto finish_uninstall
@@ -124,6 +120,7 @@ if exist "%DIST_DIR%" (
 
 echo Virtual Mouse driver uninstalled successfully.
 
+:finish_uninstall
 rem Restart Apollo service if it was running before and still exists.
 rem In the full uninstaller flow the service has already been deleted by
 rem uninstall-service.bat, so this only matters when the script is run
