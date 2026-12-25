@@ -40,8 +40,8 @@ try {
     Write-TaskStatus ('failed:' + $exitCode)
   }
   else {
-    & $env:ComSpec /d /s /c ('""' + $ScriptPath + '""')
-    $exitCode = $LASTEXITCODE
+    $process = Start-Process -FilePath $ScriptPath -Wait -PassThru -WindowStyle Hidden
+    $exitCode = $process.ExitCode
     if ($null -eq $exitCode) { $exitCode = 1 }
 
     if ($exitCode -eq 0) {
