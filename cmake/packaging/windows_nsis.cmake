@@ -51,21 +51,21 @@ SET(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
 set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "${CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS}
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
+        MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
+            nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\run-vmouse-uninstall.bat\\\"'
+            Pop $1
+            StrCmp $1 0 ZakoChoiceDone
+            MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup could not complete safely. Another Zako task may still be active, or driver cleanup failed. Apollo and its service will be left installed; wait for the task to finish and retry.' /SD IDOK
+            Abort
+        KeepZako:
+            DetailPrint 'Keeping the Zako Virtual Mouse driver and its ProgramData payload.'
+        ZakoChoiceDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         Pop $1
         StrCmp $1 0 ApolloServiceRemoved
         MessageBox MB_OK|MB_ICONSTOP 'Apollo could not safely stop and remove its Windows service. The uninstallation will stop here so Windows does not retain a service pointing to files that are about to be deleted. Resolve the service issue and retry.' /SD IDOK
         Abort
         ApolloServiceRemoved:
-        MessageBox MB_YESNO|MB_ICONQUESTION 'Do you want to remove the Zako Virtual Mouse driver?' /SD IDNO IDNO KeepZako
-            nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
-            Pop $1
-            StrCmp $1 0 ZakoChoiceDone
-            MessageBox MB_OK|MB_ICONEXCLAMATION 'Zako driver cleanup did not complete cleanly. The persistent payload directory may contain files needed for recovery; inspect it before retrying.' /SD IDOK
-            Goto ZakoChoiceDone
-        KeepZako:
-            DetailPrint 'Keeping the Zako Virtual Mouse driver and its ProgramData payload.'
-        ZakoChoiceDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\sunshine.exe\\\" --restore-nvprefs-undo'
         MessageBox MB_YESNO|MB_ICONQUESTION \
             'Do you want to remove Virtual Gamepad?' \
