@@ -55,7 +55,9 @@ Section "Uninstall"
     Abort
   zako_uninstall_success:
   Delete "$INSTDIR\scripts\vmouse\install-vmouse.bat"
+  Delete "$INSTDIR\scripts\vmouse\uninstall-vmouse.bat"
   RMDir /r "$INSTDIR\scripts\vmouse\driver"
+  RMDir "$INSTDIR\scripts\vmouse"
   Delete "$INSTDIR\tools\nefconw.exe"
   Delete "$INSTDIR\uninstall-zako.exe"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse"

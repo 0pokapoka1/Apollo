@@ -30,7 +30,7 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\delete-firewall-rule.bat\\\"'
         # Remove Zako before deleting ApolloService; its script may stop/restart the service.
         # Abort Apollo uninstall if driver cleanup fails, preserving the retry tools.
-        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"'
+        nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\apollo\\\\uninstall-zako.bat\\\"'
         Pop $0
         StrCmp $0 0 ZakoCleanupDone
         MessageBox MB_ICONSTOP 'Zako driver cleanup failed (exit code $0). Apollo uninstall has been stopped so cleanup can be retried.'
@@ -38,7 +38,9 @@ set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         ZakoCleanupDone:
         nsExec::ExecToLog '\\\"$INSTDIR\\\\scripts\\\\uninstall-service.bat\\\"'
         Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\install-vmouse.bat\\\"
+        Delete \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\uninstall-vmouse.bat\\\"
         RMDir /r \\\"$INSTDIR\\\\scripts\\\\vmouse\\\\driver\\\"
+        RMDir \\\"$INSTDIR\\\\scripts\\\\vmouse\\\"
         Delete \\\"$INSTDIR\\\\tools\\\\nefconw.exe\\\"
         Delete \\\"$INSTDIR\\\\uninstall-zako.exe\\\"
         DeleteRegKey HKLM Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\ZakoVirtualMouse

@@ -14,6 +14,12 @@ if not exist "%DRIVER_DIR%\ZakoVirtualMouse.inf" (
     rem Release archives may place the driver files next to this script.
     set "DRIVER_DIR=%~dp0"
 )
+for %%F in (ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll ZakoVirtualMouse.inf) do (
+    if not exist "%DRIVER_DIR%\%%F" (
+        echo ERROR: Required Zako driver file is missing: "%DRIVER_DIR%\%%F"
+        exit /b 1
+    )
+)
 
 rem Get sunshine root directory
 for %%I in ("%~dp0..\..") do set "ROOT_DIR=%%~fI"
@@ -67,13 +73,34 @@ set "VMOUSE_CLEANUP_REQUIRED=0"
 if exist "%DIST_DIR%\ZakoVirtualMouse.inf" set "VMOUSE_CLEANUP_REQUIRED=1"
 call :count_vmouse_devices EXISTING_VIRTUAL_MOUSE_DEVICES
 if !EXISTING_VIRTUAL_MOUSE_DEVICES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
+set "EXISTING_ZAKO_PACKAGES=0"
+for /f %%C in ('powershell -NoProfile -Command "$packages = Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }; @($packages).Count"') do set "EXISTING_ZAKO_PACKAGES=%%C"
+if !EXISTING_ZAKO_PACKAGES! GTR 0 set "VMOUSE_CLEANUP_REQUIRED=1"
 
 rem Copy driver files to target directory
 if exist "%DIST_DIR%" (
     rmdir /s /q "%DIST_DIR%"
+    if exist "%DIST_DIR%" (
+        echo ERROR: Could not clear the previous Zako staging directory.
+        exit /b 1
+    )
 )
 mkdir "%DIST_DIR%"
-copy "%DRIVER_DIR%\*.*" "%DIST_DIR%"
+if errorlevel 1 (
+    echo ERROR: Could not create the Zako staging directory.
+    exit /b 1
+)
+copy /y "%DRIVER_DIR%\*.*" "%DIST_DIR%" >nul
+if errorlevel 1 (
+    echo ERROR: Could not copy the Zako driver package into the staging directory.
+    exit /b 1
+)
+for %%F in (ZakoVirtualMouse.cat ZakoVirtualMouse.cer ZakoVirtualMouse.dll ZakoVirtualMouse.inf) do (
+    if not exist "%DIST_DIR%\%%F" (
+        echo ERROR: Required Zako driver file is missing after copy: %%F
+        exit /b 1
+    )
+)
 
 set "SERVICE_WAS_RUNNING=0"
 set "INSTALL_RESULT=0"
@@ -170,8 +197,13 @@ if not errorlevel 1 (
     echo No previous driver found, OK.
 )
 
-rem Clean up stale driver packages from DriverStore (locale-independent)
-powershell -NoProfile -Command "Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet } | ForEach-Object { Write-Host ('Removing stale driver package: ' + $_.Name); pnputil /delete-driver $_.Name /force | Out-Null }"
+rem Clean up stale driver packages from DriverStore (locale-independent).
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; try { $packages = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); foreach ($package in $packages) { Write-Host ('Removing stale driver package: ' + $package.Name); pnputil /delete-driver $package.Name /force | Out-Null }; $remaining = @(Get-ChildItem ($env:SystemRoot + '\INF\oem*.inf') | Where-Object { Select-String -Path $_.FullName -Pattern 'ZakoVirtualMouse' -Quiet }); if ($remaining.Count -gt 0) { [Console]::Error.WriteLine('DriverStore still contains ' + $remaining.Count + ' stale Zako package(s).'); exit 1 }; exit 0 } catch { [Console]::Error.WriteLine($_); exit 1 }"
+if errorlevel 1 (
+    echo ERROR: Could not remove all previous Zako DriverStore packages. Aborting update.
+    set "INSTALL_RESULT=1"
+    goto :restart_apollo_service
+)
 
 rem ============================================================================
 rem  Install Certificate and Driver

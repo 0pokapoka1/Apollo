@@ -4,12 +4,12 @@ install(TARGETS sunshine RUNTIME DESTINATION "." COMPONENT application)
 # Hardening: include zlib1.dll (loaded via LoadLibrary() in openssl's libcrypto.a)
 install(FILES "${ZLIB}" DESTINATION "." COMPONENT application)
 
-# Keep only the Apollo-side Zako cleanup hook. The Zako driver payload and
-# nefcon helper are delivered by the separate Zako installer, so an Apollo
-# install/update never installs, replaces, or modifies the driver.
+# Keep Apollo's full-uninstall hook separate from files owned by the standalone
+# Zako installer. Apollo updates must not overwrite anything in scripts/vmouse.
 install(FILES
         "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/misc/vmouse/uninstall-vmouse.bat"
-        DESTINATION "scripts/vmouse"
+        DESTINATION "scripts/apollo"
+        RENAME "uninstall-zako.bat"
         COMPONENT assets)
 
 # ViGEmBus installer

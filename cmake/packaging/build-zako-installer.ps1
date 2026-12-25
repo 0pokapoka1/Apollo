@@ -7,6 +7,17 @@ $ErrorActionPreference = "Stop"
 $stage = Join-Path $OutputDirectory "stage"
 $driver = Join-Path $stage "scripts\vmouse\driver"
 $tools = Join-Path $stage "tools"
+$extract = Join-Path $OutputDirectory "nefcon-extracted"
+$nefconZip = Join-Path $OutputDirectory "nefcon_v1.18.74.zip"
+$builtInstaller = Join-Path $PSScriptRoot "Zako-Virtual-Mouse-Setup.exe"
+$outputInstaller = Join-Path $OutputDirectory "Zako-Virtual-Mouse-Setup.exe"
+
+# Build from a clean staging area so repeated builds cannot package stale files.
+foreach ($path in @($stage, $extract, $nefconZip, $builtInstaller, $outputInstaller)) {
+    if (Test-Path -LiteralPath $path) {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}
 New-Item -ItemType Directory -Force -Path $driver, $tools | Out-Null
 
 $release = "https://github.com/AlkaidLab/zako-vmouse-release/releases/download/v1.3.2"
@@ -23,13 +34,11 @@ foreach ($asset in $assets.GetEnumerator()) {
     if ($actual -ne $asset.Value) { throw "SHA-256 mismatch for $($asset.Key): $actual" }
 }
 
-$nefconZip = Join-Path $OutputDirectory "nefcon_v1.18.74.zip"
 Invoke-WebRequest -Uri "https://github.com/nefarius/nefcon/releases/download/v1.18.74/nefcon_v1.18.74.zip" -OutFile $nefconZip
 $nefconHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $nefconZip).Hash.ToLowerInvariant()
 if ($nefconHash -ne "625abcdea9e84577d094ab65a8542c9977eb50f2371d216961af01cf4901f172") {
     throw "SHA-256 mismatch for nefcon archive: $nefconHash"
 }
-$extract = Join-Path $OutputDirectory "nefcon-extracted"
 Expand-Archive -LiteralPath $nefconZip -DestinationPath $extract -Force
 $nefcon = Get-ChildItem -LiteralPath $extract -Recurse -Filter "nefconw.exe" |
     Where-Object { $_.FullName -match '[\\/]x64[\\/]nefconw\.exe$' } |
@@ -51,8 +60,6 @@ try {
 }
 
 # NSIS resolves OutFile relative to the .nsi script directory, not the working directory.
-$builtInstaller = Join-Path $PSScriptRoot "Zako-Virtual-Mouse-Setup.exe"
-$outputInstaller = Join-Path $OutputDirectory "Zako-Virtual-Mouse-Setup.exe"
 if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
     throw "NSIS reported success but the installer was not found at $builtInstaller"
 }

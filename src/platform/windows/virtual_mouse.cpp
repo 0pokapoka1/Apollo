@@ -534,18 +534,19 @@ namespace platf {
       int16_t dx = 0;
       int16_t dy = 0;
 
-      {
-        std::lock_guard<std::mutex> lk(impl->state_mutex);
-        impl->buttonState = detail::apply_button_transition(impl->buttonState, button_mask, release);
-        buttons = impl->buttonState;
+      // Keep the state lock through the HID send so the flush thread cannot
+      // publish a press that must be rolled back when this send fails.
+      std::lock_guard<std::mutex> lk(impl->state_mutex);
+      const auto previous_buttons = impl->buttonState;
+      impl->buttonState = detail::apply_button_transition(impl->buttonState, button_mask, release);
+      buttons = impl->buttonState;
 
-        if (impl->accum_dirty) {
-          dx = clamp_relative_delta(impl->accum_dx);
-          dy = clamp_relative_delta(impl->accum_dy);
-          impl->accum_dx = 0;
-          impl->accum_dy = 0;
-          impl->accum_dirty = false;
-        }
+      if (impl->accum_dirty) {
+        dx = clamp_relative_delta(impl->accum_dx);
+        dy = clamp_relative_delta(impl->accum_dy);
+        impl->accum_dx = 0;
+        impl->accum_dy = 0;
+        impl->accum_dirty = false;
       }
 
       // Single combined report: a HID mouse input report carries buttons +
@@ -557,7 +558,14 @@ namespace platf {
       // resend, so a single dropped delta is rare. Re-queuing under the
       // state_mutex here would also race with movement that arrived between
       // the take above and the failure, producing out-of-order accumulation.
-      return impl->sendReportDirect(buttons, dx, dy, 0, 0);
+      const bool sent = impl->sendReportDirect(buttons, dx, dy, 0, 0);
+      // A failed press is routed through SendInput by the caller. Roll back
+      // the tentative Zako bit so a later movement report cannot press it again.
+      // Keep a failed release cleared so a later Zako report can retry it.
+      if (!sent && !release) {
+        impl->buttonState = previous_buttons;
+      }
+      return sent;;
     }
 
     bool

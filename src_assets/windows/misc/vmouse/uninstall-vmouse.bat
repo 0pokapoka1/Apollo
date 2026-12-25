@@ -92,6 +92,7 @@ for /f "tokens=*" %%d in ('powershell -NoProfile -Command ^
     pnputil /remove-device "%%d" >nul 2>&1
     set /a PNPUTIL_REMOVED+=1
 )
+call :wait_for_vmouse_removal 20
 call :count_vmouse_devices REMAINING_AFTER_PNPUTIL
 if !PNPUTIL_REMOVED! GTR 0 (
     echo Removed !PNPUTIL_REMOVED! remaining device^(s^) via pnputil.
@@ -117,6 +118,11 @@ rem Clean up files
 if exist "%DIST_DIR%" (
     rmdir /S /Q "%DIST_DIR%"
 )
+if exist "%DIST_DIR%" (
+    echo ERROR: Zako staging files remain at "%DIST_DIR%". Keeping cleanup tools for retry.
+    set "UNINSTALL_RESULT=1"
+    goto finish_uninstall
+)
 
 echo Virtual Mouse driver uninstalled successfully.
 
@@ -134,6 +140,19 @@ if "!SERVICE_WAS_RUNNING!"=="1" (
 )
 
 exit /b !UNINSTALL_RESULT!
+
+:wait_for_vmouse_removal
+setlocal enabledelayedexpansion
+set "MAX_POLLS=%~1"
+for /l %%P in (1,1,!MAX_POLLS!) do (
+    call :count_vmouse_devices REMAINING_VIRTUAL_MOUSE_DEVICES
+    if !REMAINING_VIRTUAL_MOUSE_DEVICES! LEQ 0 goto :vmouse_removed
+    powershell -NoProfile -Command "Start-Sleep -Milliseconds 250"
+)
+endlocal & exit /b 1
+
+:vmouse_removed
+endlocal & exit /b 0
 
 :count_vmouse_devices
 setlocal
