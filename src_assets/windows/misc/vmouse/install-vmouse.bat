@@ -57,6 +57,27 @@ if not exist "%NEFCON%" (
     exit /b 1
 )
 
+rem If payload staging was unavailable during Apollo installation, preserve the
+rem packaged nefcon executable now. The driver may outlive Apollo, so its later
+rem removal must not depend on the original application install directory.
+if not exist "%PAYLOAD_ROOT%" mkdir "%PAYLOAD_ROOT%"
+if errorlevel 1 (
+    echo ERROR: Could not create the persistent Zako payload directory.
+    exit /b 54
+)
+if /I not "%NEFCON%"=="%PAYLOAD_ROOT%\nefconw.exe" (
+    copy /Y "%NEFCON%" "%PAYLOAD_ROOT%\nefconw.exe" >nul
+    if errorlevel 1 (
+        echo ERROR: Could not preserve nefconw.exe in persistent storage.
+        exit /b 54
+    )
+)
+set "NEFCON=%PAYLOAD_ROOT%\nefconw.exe"
+if not exist "%NEFCON%" (
+    echo ERROR: Persistent nefconw.exe could not be verified.
+    exit /b 54
+)
+
 rem Enable delayed expansion only after resolving paths, so literal ! characters
 rem in the Apollo install directory are preserved during path discovery.
 setlocal EnableDelayedExpansion
