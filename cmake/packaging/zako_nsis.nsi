@@ -14,9 +14,9 @@ UninstPage instfiles
 
 Section "Install Zako Virtual Mouse"
   SetOutPath "$INSTDIR\scripts\vmouse"
-  File /r "\${ZAKO_STAGE}\scripts\vmouse\*"
+  File /r "${ZAKO_STAGE}\scripts\vmouse\*"
   SetOutPath "$INSTDIR\tools"
-  File "\${ZAKO_STAGE}\tools\nefconw.exe"
+  File "${ZAKO_STAGE}\tools\nefconw.exe"
 
   WriteUninstaller "$INSTDIR\uninstall-zako.exe"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\ZakoVirtualMouse" "DisplayName" "Zako Virtual Mouse"
