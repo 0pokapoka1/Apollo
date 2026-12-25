@@ -1,11 +1,11 @@
 param(
-    [string]$RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot "..\..\build\zako-package")
+    [string]$RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\\..")).Path,
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot "..\\..\\build\\zako-package")
 )
 $ErrorActionPreference = "Stop"
 
 $stage = Join-Path $OutputDirectory "stage"
-$driver = Join-Path $stage "scripts\vmouse\driver"
+$driver = Join-Path $stage "scripts\\vmouse\\driver"
 $tools = Join-Path $stage "tools"
 New-Item -ItemType Directory -Force -Path $driver, $tools | Out-Null
 
@@ -34,14 +34,14 @@ Expand-Archive -LiteralPath $nefconZip -DestinationPath $extract -Force
 $nefcon = Get-ChildItem -LiteralPath $extract -Recurse -Filter "nefconw.exe" |
     Where-Object { $_.FullName -match '[\\/]x64[\\/]nefconw\.exe$' } |
     Select-Object -First 1
-if (-not $nefcon) { throw "Pinned nefcon archive did not contain x64\nefconw.exe" }
+if (-not $nefcon) { throw "Pinned nefcon archive did not contain x64\\nefconw.exe" }
 Copy-Item -LiteralPath $nefcon.FullName -Destination (Join-Path $tools "nefconw.exe") -Force
 
-$vmouseSource = Join-Path $RepositoryRoot "src_assets\windows\misc\vmouse"
-Copy-Item -LiteralPath (Join-Path $vmouseSource "install-vmouse.bat") -Destination (Join-Path $stage "scripts\vmouse\install-vmouse.bat") -Force
-Copy-Item -LiteralPath (Join-Path $vmouseSource "uninstall-vmouse.bat") -Destination (Join-Path $stage "scripts\vmouse\uninstall-vmouse.bat") -Force
+$vmouseSource = Join-Path $RepositoryRoot "src_assets\\windows\\misc\\vmouse"
+Copy-Item -LiteralPath (Join-Path $vmouseSource "install-vmouse.bat") -Destination (Join-Path $stage "scripts\\vmouse\\install-vmouse.bat") -Force
+Copy-Item -LiteralPath (Join-Path $vmouseSource "uninstall-vmouse.bat") -Destination (Join-Path $stage "scripts\\vmouse\\uninstall-vmouse.bat") -Force
 
-$nsi = Join-Path $RepositoryRoot "cmake\packaging\zako_nsis.nsi"
+$nsi = Join-Path $RepositoryRoot "cmake\\packaging\\zako_nsis.nsi"
 Push-Location $OutputDirectory
 try {
     & makensis "/DZAKO_STAGE=$stage" $nsi
@@ -49,4 +49,15 @@ try {
 } finally {
     Pop-Location
 }
-Write-Host "Created standalone Zako installer in $OutputDirectory"
+
+# NSIS resolves OutFile relative to the .nsi script directory, not the working directory.
+$builtInstaller = Join-Path $PSScriptRoot "Zako-Virtual-Mouse-Setup.exe"
+$outputInstaller = Join-Path $OutputDirectory "Zako-Virtual-Mouse-Setup.exe"
+if (-not (Test-Path -LiteralPath $builtInstaller -PathType Leaf)) {
+    throw "NSIS reported success but the installer was not found at $builtInstaller"
+}
+Move-Item -LiteralPath $builtInstaller -Destination $outputInstaller -Force
+if (-not (Test-Path -LiteralPath $outputInstaller -PathType Leaf)) {
+    throw "Standalone Zako installer was not placed in $outputInstaller"
+}
+Write-Host "Created standalone Zako installer at $outputInstaller"
